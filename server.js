@@ -229,16 +229,18 @@ async function createNewsNotification(input) {
     title: text(input.title, 100) || 'Новости HJ Premium Market',
     body: text(input.body, 500),
     targetProductId: input.targetProductId ? Number(input.targetProductId) : null,
-    url: text(input.url, 500) || '/',
+    url: (text(input.url, 500) === '/?news=' ? '/?news=' : text(input.url, 500)) || '/',
     createdAt: new Date().toISOString(), readBy: {}
   };
+  if (notification.url === '/?news=') notification.url = '/?news=' + notification.id;
   db.newsNotifications.unshift(notification);
   db.newsNotifications = db.newsNotifications.slice(0, 300);
   save();
-  await sendPushToSubscriptions(db.pushSubscriptions, {
+  const delivery = await sendPushToSubscriptions(db.pushSubscriptions, {
     title: notification.title, body: notification.body, url: notification.url,
     tag: 'hj-news-' + notification.id, kind: 'news'
   });
+  notification.pushSent = delivery.sent;
   return notification;
 }
 async function processDiscountNotificationQueue() {
@@ -1608,7 +1610,7 @@ admin.get('/messages', (req, res) => {
  }).sort((a,b)=>new Date(b.lastMessage)-new Date(a.lastMessage)); res.json(chats);
 });
 admin.delete('/messages/:uid',(req,res)=>{const c=db.messages.find(x=>x.uid===String(req.params.uid||''));if(!c)return errorResponse(res,'Чат не найден',404);c.hiddenForAdmin=true;save();res.json({ok:true});});
-admin.post('/messages/:uid/open-order',(req,res)=>{const uid=String(req.params.uid||'');const order=db.orders.find(o=>String(o.id)===String(req.body?.orderId)&&o.uid===uid);if(!order)return errorResponse(res,'Заказ не найден или не принадлежит этому покупателю',404);let chat=db.messages.find(item=>item.uid===uid);if(!chat){chat={uid,subject:'Заказ №'+order.id,createdAt:new Date().toISOString(),messages:[]};db.messages.push(chat);}chat.hiddenForAdmin=false;chat.messages=Array.isArray(chat.messages)?chat.messages:[];let message=chat.messages.find(m=>m.sender==='admin'&&String(m.orderId)===String(order.id)&&m.orderContextNotice===true);if(!message){const products=(order.items||[]).map(i=>(i.name||'Товар')+' × '+Number(i.qty||1)+(i.size?' (размер '+i.size+')':'')).join('; ');const messageText='📦 Обращение магазина по вашему заказу №'+order.id+'.\nТовары: '+(products||'см. состав заказа')+'.\nПожалуйста, посмотрите это сообщение — мы хотим уточнить вопрос по данному заказу.';message={id:nextId(),uid,sender:'admin',text:messageText,image:'',date:new Date().toISOString(),readByCustomer:false,orderId:order.id,orderContextNotice:true};chat.messages.push(message);chat.lastMessage=message.date;chat.lastText=messageText;}save();res.json({ok:true,uid,orderId:order.id});});
+admin.post('/messages/:uid/open-order',async(req,res)=>{const uid=String(req.params.uid||'');const order=db.orders.find(o=>String(o.id)===String(req.body?.orderId)&&o.uid===uid);if(!order)return errorResponse(res,'Заказ не найден или не принадлежит этому покупателю',404);let chat=db.messages.find(item=>item.uid===uid);if(!chat){chat={uid,subject:'Заказ №'+order.id,createdAt:new Date().toISOString(),messages:[]};db.messages.push(chat);}chat.hiddenForAdmin=false;chat.messages=Array.isArray(chat.messages)?chat.messages:[];let message=chat.messages.find(m=>m.sender==='admin'&&String(m.orderId)===String(order.id)&&m.orderContextNotice===true);if(!message){const products=(order.items||[]).map(i=>(i.name||'Товар')+' × '+Number(i.qty||1)+(i.size?' (размер '+i.size+')':'')).join('; ');const messageText='📦 Обращение магазина по вашему заказу №'+order.id+'.\nТовары: '+(products||'см. состав заказа')+'.\nПожалуйста, посмотрите это сообщение — мы хотим уточнить вопрос по данному заказу.';message={id:nextId(),uid,sender:'admin',text:messageText,image:'',date:new Date().toISOString(),readByCustomer:false,orderId:order.id,orderContextNotice:true};chat.messages.push(message);chat.lastMessage=message.date;chat.lastText=messageText;}save();await sendPushToUid(uid,{title:'💬 Новое сообщение от продавца',body:'Продавец написал вам по заказу №'+order.id,url:'/?open=chat',tag:'hj-chat-'+uid,kind:'chat'});res.json({ok:true,uid,orderId:order.id});});
 admin.get('/messages/:uid/typing',(req,res)=>{const t=chatTyping.get(String(req.params.uid||''))||{};res.json({typing:Boolean(t.customer&&Date.now()-t.customer<2800)});});
 admin.post('/messages/:uid/typing',(req,res)=>{const uid=String(req.params.uid||'');const t=chatTyping.get(uid)||{};if(req.body?.typing===true)t.admin=Date.now();else delete t.admin;chatTyping.set(uid,t);res.json({ok:true});});
 admin.get('/messages/:uid', (req, res) => {
@@ -1642,10 +1644,8 @@ admin.post('/notifications', async (req, res) => {
     type, title, body, targetProductId,
     url: type === 'sale' ? '/?view=sale' : type === 'product' ? '/?product=' + targetProductId : type === 'top' ? '/?view=home' : '/?news='
   });
-  if (type === 'news') item.url = '/?news=' + item.id;
   save();
-  const sent = await sendPushToSubscriptions(db.pushSubscriptions, { title: item.title, body: item.body, url: item.url, tag: 'hj-news-' + item.id, kind: 'news' });
-  res.json({ ok: true, notification: item, pushSent: sent.sent, subscriptions: db.pushSubscriptions.length });
+  res.json({ ok: true, notification: item, pushSent: item.pushSent || 0, subscriptions: db.pushSubscriptions.length });
 });
 
 // Customer directory for the owner panel. Private contact details are returned only
