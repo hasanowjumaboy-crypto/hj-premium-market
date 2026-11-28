@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'hj-premium-market-';
-const CACHE_NAME = CACHE_PREFIX + 'shell-v8';
+const CACHE_NAME = CACHE_PREFIX + 'shell-v9';
 const SHELL = ['/pwa/manifest.webmanifest', '/pwa/icon.svg', '/pwa/icon-192.png', '/pwa/icon-512.png'];
 
 self.addEventListener('install', event => {
@@ -21,6 +21,29 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('message', event => {
   if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+});
+
+
+self.addEventListener('push', event => {
+  let payload = {};
+  try { payload = event.data ? event.data.json() : {}; } catch {}
+  event.waitUntil(self.registration.showNotification(payload.title || 'HJ PREMIUM MARKET', {
+    body: payload.body || 'У вас новое уведомление',
+    icon: '/pwa/icon.svg', badge: '/pwa/icon.svg',
+    tag: payload.tag || 'hj-market-notification', renotify: true,
+    data: { url: payload.url || '/' }
+  }));
+});
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || '/', self.location.origin).href;
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of windows) {
+      if ('focus' in client) { await client.focus(); if ('navigate' in client) await client.navigate(target); return; }
+    }
+    if (self.clients.openWindow) await self.clients.openWindow(target);
+  })());
 });
 
 self.addEventListener('fetch', event => {
