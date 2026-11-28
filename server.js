@@ -1,4 +1,5 @@
 import express from 'express';
+import webpush from 'web-push';
 import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from '@simplewebauthn/server';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -57,6 +58,8 @@ if (fs.existsSync(DB_FILE)) {
   save();
 }
 if (!Array.isArray(db.messages)) db.messages = [];
+if (!Array.isArray(db.newsNotifications)) db.newsNotifications = [];
+if (!Array.isArray(db.pushSubscriptions)) db.pushSubscriptions = [];
 if (!db.carts || typeof db.carts !== 'object' || Array.isArray(db.carts)) db.carts = {};
 if (!Array.isArray(db.botPending)) db.botPending = [];
 
@@ -196,6 +199,69 @@ function hash(value) {
 function errorResponse(res, message, status = 400) {
   return res.status(status).json({ error: message });
 }
+
+const WEB_PUSH_PUBLIC_KEY = process.env.WEB_PUSH_PUBLIC_KEY || '';
+const WEB_PUSH_PRIVATE_KEY = process.env.WEB_PUSH_PRIVATE_KEY || '';
+const WEB_PUSH_SUBJECT = process.env.WEB_PUSH_SUBJECT || 'https://hj-premium-market-production.up.railway.app';
+if (WEB_PUSH_PUBLIC_KEY && WEB_PUSH_PRIVATE_KEY) webpush.setVapidDetails(WEB_PUSH_SUBJECT, WEB_PUSH_PUBLIC_KEY, WEB_PUSH_PRIVATE_KEY);
+async function sendPushToSubscriptions(subscriptions, payload) {
+  if (!WEB_PUSH_PUBLIC_KEY || !WEB_PUSH_PRIVATE_KEY) return { sent: 0, failed: 0 };
+  let sent = 0, failed = 0;
+  for (const record of subscriptions) {
+    try {
+      await webpush.sendNotification(record.subscription, JSON.stringify(payload), { TTL: 3600 });
+      sent++;
+    } catch (error) {
+      failed++;
+      if ([404, 410].includes(Number(error.statusCode))) db.pushSubscriptions = db.pushSubscriptions.filter(item => item.endpoint !== record.endpoint);
+      else console.warn('Web Push delivery failed:', Number(error.statusCode) || 'unknown');
+    }
+  }
+  if (failed) save();
+  return { sent, failed };
+}
+async function sendPushToUid(uid, payload) {
+  return sendPushToSubscriptions(db.pushSubscriptions.filter(item => item.uid === uid), payload);
+}
+async function createNewsNotification(input) {
+  const notification = {
+    id: nextId(), type: input.type || 'news',
+    title: text(input.title, 100) || 'Новости HJ Premium Market',
+    body: text(input.body, 500),
+    targetProductId: input.targetProductId ? Number(input.targetProductId) : null,
+    url: text(input.url, 500) || '/',
+    createdAt: new Date().toISOString(), readBy: {}
+  };
+  db.newsNotifications.unshift(notification);
+  db.newsNotifications = db.newsNotifications.slice(0, 300);
+  save();
+  await sendPushToSubscriptions(db.pushSubscriptions, {
+    title: notification.title, body: notification.body, url: notification.url,
+    tag: 'hj-news-' + notification.id, kind: 'news'
+  });
+  return notification;
+}
+async function processDiscountNotificationQueue() {
+  const queue = db.discountNotificationQueue;
+  if (!queue || !Array.isArray(queue.productIds) || !queue.productIds.length) return;
+  const now = Date.now();
+  if (now - Number(queue.lastAt || queue.firstAt || now) < 30 * 60 * 1000) return;
+  if (now - Number(db.discountNotificationLastSentAt || 0) < 24 * 60 * 60 * 1000) return;
+  const active = queue.productIds.map(id => db.products.find(p => String(p.id) === String(id)))
+    .filter(p => p && Number(p.discountPercent) > 0 && Number(p.price) > 0);
+  db.discountNotificationQueue = null;
+  if (!active.length) { save(); return; }
+  db.discountNotificationLastSentAt = now;
+  save();
+  const names = active.slice(0, 3).map(p => p.name).join(', ');
+  await createNewsNotification({
+    type: 'sale', title: '🔥 Новые скидки в HJ Premium Market!',
+    body: 'Уже ' + active.length + ' товаров со специальными ценами. ' +
+      (names ? 'Например: ' + names + '. ' : '') + 'Успейте посмотреть! 🎁',
+    url: '/?view=sale'
+  });
+}
+setInterval(() => processDiscountNotificationQueue().catch(error => console.error('Discount notification queue:', error)), 60 * 1000);
 
 function saveImage(data) {
   const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(data || ''));
@@ -775,6 +841,45 @@ app.put('/api/profile', identifyCustomer, (req, res) => {
   ensureReferralCode(db.profiles[req.uid]);
   save();
   res.json(customerVisibleProfile(db.profiles[req.uid]));
+});
+
+
+app.get('/api/push/public-key', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ publicKey: WEB_PUSH_PUBLIC_KEY || '' });
+});
+app.post('/api/push/subscribe', identifyCustomer, (req, res) => {
+  const subscription = req.body?.subscription;
+  if (!subscription || typeof subscription.endpoint !== 'string' || !subscription.keys?.p256dh || !subscription.keys?.auth) return errorResponse(res, 'Некорректная подписка на уведомления');
+  const endpoint = text(subscription.endpoint, 2000);
+  db.pushSubscriptions = db.pushSubscriptions.filter(item => item.endpoint !== endpoint);
+  db.pushSubscriptions.push({ uid: req.uid, endpoint, subscription, updatedAt: new Date().toISOString() });
+  save();
+  res.json({ ok: true });
+});
+app.delete('/api/push/subscribe', identifyCustomer, (req, res) => {
+  const endpoint = text(req.body?.endpoint, 2000);
+  db.pushSubscriptions = db.pushSubscriptions.filter(item => !(item.uid === req.uid && (!endpoint || item.endpoint === endpoint)));
+  save();
+  res.json({ ok: true });
+});
+app.get('/api/notifications/unread', identifyCustomer, (req, res) => {
+  const unreadNews = db.newsNotifications.filter(item => !item.readBy?.[req.uid]).length;
+  const chat = db.messages.find(item => item.uid === req.uid);
+  const unreadChat = (chat?.messages || []).filter(item => item.sender === 'admin' && !item.readByCustomer && !item.deletedForEveryone && !(item.hiddenFor || []).includes('customer')).length;
+  res.json({ unreadNews, unreadChat, total: unreadNews + unreadChat });
+});
+app.get('/api/notifications', identifyCustomer, (req, res) => {
+  const items = db.newsNotifications.slice(0, 100).map(item => ({ ...item, read: Boolean(item.readBy?.[req.uid]) }));
+  res.json({ notifications: items, unread: items.filter(item => !item.read).length });
+});
+app.post('/api/notifications/:id/read', identifyCustomer, (req, res) => {
+  const item = db.newsNotifications.find(row => String(row.id) === String(req.params.id));
+  if (!item) return errorResponse(res, 'Новость не найдена', 404);
+  item.readBy = item.readBy && typeof item.readBy === 'object' ? item.readBy : {};
+  item.readBy[req.uid] = new Date().toISOString();
+  save();
+  res.json({ ok: true });
 });
 
 // Переписка покупателя с магазином.
@@ -1515,13 +1620,33 @@ admin.get('/messages/:uid', (req, res) => {
 admin.put('/messages/:uid/:messageId',(req,res)=>{const c=db.messages.find(x=>x.uid===String(req.params.uid||'')),m=c?.messages?.find(x=>String(x.id)===String(req.params.messageId));if(!m)return errorResponse(res,'Сообщение не найдено',404);if(m.sender!=='admin')return errorResponse(res,'Можно редактировать только своё сообщение',403);if(m.deletedForEveryone)return errorResponse(res,'Сообщение уже удалено');const value=text(req.body?.text,2000);if(!value&&!m.image)return errorResponse(res,'Сообщение не может быть пустым');m.text=value;m.editedAt=new Date().toISOString();save();res.json({ok:true,message:m});});
 admin.delete('/messages/:uid/:messageId',(req,res)=>{const c=db.messages.find(x=>x.uid===String(req.params.uid||'')),m=c?.messages?.find(x=>String(x.id)===String(req.params.messageId));if(!m)return errorResponse(res,'Сообщение не найдено',404);if(req.body?.forEveryone===true&&m.sender!=='admin')return errorResponse(res,'Удалить у всех может только автор сообщения',403);if(req.body?.forEveryone===true){if(m.image)removeImage(m.image);c.messages.splice(c.messages.indexOf(m),1);}else{m.hiddenFor=Array.isArray(m.hiddenFor)?m.hiddenFor:[];if(!m.hiddenFor.includes('admin'))m.hiddenFor.push('admin');}save();res.json({ok:true});});
 
-admin.post('/messages/:uid', (req, res) => {
+admin.post('/messages/:uid', async (req, res) => {
  const uid=String(req.params.uid||''); const chat=db.messages.find(item=>item.uid===uid); if(!chat)return errorResponse(res,'Чат не найден',404);
  const messageText=text(req.body?.text,2000); let image=''; if(req.body?.image)image=saveImage(req.body.image);
  if(!messageText&&!image)return errorResponse(res,'Напишите ответ или прикрепите фото');
- const message={id:nextId(),uid,sender:'admin',text:messageText,image,date:new Date().toISOString(),readByCustomer:false}; chat.messages=Array.isArray(chat.messages)?chat.messages:[]; chat.messages.push(message); chat.lastMessage=message.date; chat.lastText=messageText||'Фото'; save(); res.json({ok:true,message});
+ const message={id:nextId(),uid,sender:'admin',text:messageText,image,date:new Date().toISOString(),readByCustomer:false}; chat.messages=Array.isArray(chat.messages)?chat.messages:[]; chat.messages.push(message); chat.lastMessage=message.date; chat.lastText=messageText||'Фото'; save(); await sendPushToUid(uid,{title:'💬 Новое сообщение от продавца',body:messageText||'Продавец отправил фото',url:'/?open=chat',tag:'hj-chat-'+uid,kind:'chat'}); res.json({ok:true,message});
 });
 
+
+
+admin.get('/notifications', (req, res) => {
+  res.json({ notifications: db.newsNotifications.slice(0, 100), subscriptions: db.pushSubscriptions.length });
+});
+admin.post('/notifications', async (req, res) => {
+  const type = ['news','product','top','sale'].includes(req.body?.type) ? req.body.type : 'news';
+  const title = text(req.body?.title, 100), body = text(req.body?.body, 500);
+  if (!title || !body) return errorResponse(res, 'Укажите заголовок и текст уведомления');
+  const targetProductId = req.body?.targetProductId ? Number(req.body.targetProductId) : null;
+  if (type === 'product' && (!targetProductId || !db.products.some(p => p.id === targetProductId))) return errorResponse(res, 'Выберите существующий товар');
+  const item = await createNewsNotification({
+    type, title, body, targetProductId,
+    url: type === 'sale' ? '/?view=sale' : type === 'product' ? '/?product=' + targetProductId : type === 'top' ? '/?view=home' : '/?news='
+  });
+  if (type === 'news') item.url = '/?news=' + item.id;
+  save();
+  const sent = await sendPushToSubscriptions(db.pushSubscriptions, { title: item.title, body: item.body, url: item.url, tag: 'hj-news-' + item.id, kind: 'news' });
+  res.json({ ok: true, notification: item, pushSent: sent.sent, subscriptions: db.pushSubscriptions.length });
+});
 
 // Customer directory for the owner panel. Private contact details are returned only
 // behind requireAdmin and are never exposed by the public storefront API.
@@ -1731,6 +1856,10 @@ admin.post('/products/:id/discount', (req, res) => {
   product.price = discountedPrice;
   if (permanent) delete product.discountEndsAt;
   else product.discountEndsAt = Date.now() + durationDays * 24 * 60 * 60 * 1000;
+  save();
+  db.discountNotificationQueue = db.discountNotificationQueue || { firstAt: Date.now(), lastAt: Date.now(), productIds: [] };
+  db.discountNotificationQueue.lastAt = Date.now();
+  db.discountNotificationQueue.productIds = [...new Set([...(db.discountNotificationQueue.productIds || []), String(product.id)])];
   save();
   res.json({...publicProduct(product), discountEndsAt: product.discountEndsAt || null});
 });
