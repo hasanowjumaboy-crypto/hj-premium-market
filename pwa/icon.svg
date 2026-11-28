@@ -1,5 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#1246A0"/>
-  <path d="M190 205v-48c0-64 132-64 132 0v48" fill="none" stroke="#111111" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M116 184h280l-31 242H147z" fill="#ffffff"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs>
+ <linearGradient id="bag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFDF8"/><stop offset="1" stop-color="#E8E2D4"/></linearGradient>
+ <radialGradient id="glow" cx="0.32" cy="0.18" r="0.72"><stop offset="0" stop-color="#FFFFFF" stop-opacity=".9"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
+ <filter id="shadow" x="-25%" y="-25%" width="150%" height="160%"><feDropShadow dx="0" dy="22" stdDeviation="25" flood-color="#001A55" flood-opacity=".35"/></filter>
+</defs>
+<rect width="1024" height="1024" fill="#0A4FD6"/>
+<path d="M385 345 C385 225 639 225 639 345" fill="none" stroke="#111111" stroke-width="38" stroke-linecap="round"/>
+<g filter="url(#shadow)"><path d="M300 335 H724 L764 850 Q768 900 728 900 H296 Q256 900 260 850 Z" fill="url(#bag)"/></g>
+<path d="M300 335 H724 L764 850 Q768 900 728 900 H296 Q256 900 260 850 Z" fill="url(#glow)"/>
+<text x="512" y="650" text-anchor="middle" font-family="Arial Black,Arial,Helvetica,sans-serif" font-weight="900" font-size="285" letter-spacing="-12" fill="#0A4FD6">HJ</text>
+<g transform="translate(512 800)" fill="none" stroke="#0A4FD6" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M-76 -28 H-53 L-31 45 H48 L72 -16 H-44"/>
+ <path d="M-24 -14 L-14 25 M6 -14 L10 25 M36 -14 L29 25"/>
+ <circle cx="-10" cy="68" r="10" fill="#0A4FD6" stroke="none"/><circle cx="48" cy="68" r="10" fill="#0A4FD6" stroke="none"/>
+</g></svg>
