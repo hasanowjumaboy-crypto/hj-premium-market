@@ -1,6 +1,6 @@
 const CACHE_PREFIX = 'hj-premium-market-';
-const CACHE_NAME = CACHE_PREFIX + 'shell-v7';
-const SHELL = ['/pwa/manifest.webmanifest', '/pwa/icon.svg', '/pwa/icon-192.png', '/pwa/icon-512.png'];
+const CACHE_NAME = CACHE_PREFIX + 'shell-v8';
+const SHELL = ['/pwa/manifest.webmanifest', '/pwa/icon.svg', '/pwa/icon-192.png', '/pwa/icon-512.png', '/pwa/icon-180.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
@@ -33,8 +33,7 @@ self.addEventListener('fetch', event => {
   if (request.mode === 'navigate') {
     event.respondWith((async () => {
       try {
-        const response = await fetch(request, { cache: 'no-store' });
-        return response;
+        return await fetch(request, { cache: 'no-store' });
       } catch {
         return (await caches.match('/')) || Response.error();
       }
@@ -42,8 +41,6 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // The app shell and scripts are always revalidated. Only the small offline
-  // metadata assets are cached; user data and product images remain network-backed.
   if (url.pathname === '/sw.js' || url.pathname === '/index.html') {
     event.respondWith(fetch(request, { cache: 'no-store' }));
     return;
