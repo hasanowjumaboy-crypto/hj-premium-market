@@ -1720,17 +1720,19 @@ admin.post('/products/:id/discount', (req, res) => {
   if (!product) return errorResponse(res, 'Товар не найден', 404);
   const percent = Number(req.body?.percent);
   if (!Number.isInteger(percent) || percent < 1 || percent > 99) return errorResponse(res, 'Укажите скидку целым числом от 1 до 99%', 400);
+  const permanent = req.body?.permanent === true;
   const durationDays = Number(req.body?.durationDays);
-  if (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 365) return errorResponse(res, 'Выберите срок скидки от 1 до 365 дней', 400);
+  if (!permanent && (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 36500)) return errorResponse(res, 'Укажите срок скидки от 1 до 36500 дней или выберите бессрочную скидку', 400);
   const regularPrice = Number(product.discountPercent) > 0 && Number(product.regularPrice) > 0 ? Number(product.regularPrice) : Number(product.price);
   const discountedPrice = Math.round(regularPrice * (100 - percent)) / 100;
   if (!Number.isFinite(regularPrice) || regularPrice <= 0 || discountedPrice <= 0 || discountedPrice >= regularPrice) return errorResponse(res, 'Для этой цены нельзя применить такую скидку. Уменьшите процент.', 400);
   product.regularPrice = Math.round(regularPrice * 100) / 100;
   product.discountPercent = percent;
   product.price = discountedPrice;
-  product.discountEndsAt = Date.now() + durationDays * 24 * 60 * 60 * 1000;
+  if (permanent) delete product.discountEndsAt;
+  else product.discountEndsAt = Date.now() + durationDays * 24 * 60 * 60 * 1000;
   save();
-  res.json({...publicProduct(product), discountEndsAt: product.discountEndsAt});
+  res.json({...publicProduct(product), discountEndsAt: product.discountEndsAt || null});
 });
 
 admin.delete('/products/:id/discount', (req, res) => {
