@@ -116,6 +116,8 @@ function expireDiscounts() {
   if (changed) save();
 }
 
+setInterval(expireDiscounts, 30 * 1000);
+
 function nextId() {
   return db.seq++;
 }
