@@ -99,6 +99,23 @@ function save() {
   fs.renameSync(tempFile, DB_FILE);
 }
 
+function expireDiscounts() {
+  const now = Date.now();
+  let changed = false;
+  for (const product of db.products) {
+    const endsAt = Number(product.discountEndsAt);
+    if (Number(product.discountPercent) > 0 && Number.isFinite(Number(product.regularPrice)) && endsAt > 0 && endsAt <= now) {
+      product.price = Number(product.regularPrice);
+      delete product.regularPrice;
+      delete product.discountPercent;
+      delete product.discountReason;
+      delete product.discountEndsAt;
+      changed = true;
+    }
+  }
+  if (changed) save();
+}
+
 function nextId() {
   return db.seq++;
 }
@@ -635,6 +652,7 @@ app.get('/api/config', (req, res) => {
 app.get('/api/categories', (req, res) => res.json(db.categories));
 
 app.get('/api/products', (req, res) => {
+  expireDiscounts();
   res.json([...db.products].filter(product => product.published !== false).sort((a, b) => b.id - a.id).map(publicProduct));
 });
 
@@ -1441,7 +1459,8 @@ admin.get('/stats', (req, res) => {
 });
 
 admin.get('/products', (req, res) => {
-  res.json([...db.products].sort((a, b) => b.id - a.id).map(product => ({...publicProduct(product), published: product.published !== false})));
+  expireDiscounts();
+  res.json([...db.products].sort((a, b) => b.id - a.id).map(product => ({...publicProduct(product), discountEndsAt: product.discountEndsAt || null, published: product.published !== false})));
 });
 
 admin.get('/categories', (req, res) => {
@@ -1687,6 +1706,8 @@ admin.put('/products/:id', (req, res) => {
   if (Number(product.price) !== previousPrice) {
     delete product.regularPrice;
     delete product.discountPercent;
+    delete product.discountReason;
+    delete product.discountEndsAt;
   }
   save();
   res.json(publicProduct(product));
@@ -1697,14 +1718,17 @@ admin.post('/products/:id/discount', (req, res) => {
   if (!product) return errorResponse(res, 'Товар не найден', 404);
   const percent = Number(req.body?.percent);
   if (!Number.isInteger(percent) || percent < 1 || percent > 99) return errorResponse(res, 'Укажите скидку целым числом от 1 до 99%', 400);
+  const durationDays = Number(req.body?.durationDays);
+  if (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 365) return errorResponse(res, 'Выберите срок скидки от 1 до 365 дней', 400);
   const regularPrice = Number(product.discountPercent) > 0 && Number(product.regularPrice) > 0 ? Number(product.regularPrice) : Number(product.price);
   const discountedPrice = Math.round(regularPrice * (100 - percent)) / 100;
   if (!Number.isFinite(regularPrice) || regularPrice <= 0 || discountedPrice <= 0 || discountedPrice >= regularPrice) return errorResponse(res, 'Для этой цены нельзя применить такую скидку. Уменьшите процент.', 400);
   product.regularPrice = Math.round(regularPrice * 100) / 100;
   product.discountPercent = percent;
   product.price = discountedPrice;
+  product.discountEndsAt = Date.now() + durationDays * 24 * 60 * 60 * 1000;
   save();
-  res.json(publicProduct(product));
+  res.json({...publicProduct(product), discountEndsAt: product.discountEndsAt});
 });
 
 admin.delete('/products/:id/discount', (req, res) => {
@@ -1714,6 +1738,7 @@ admin.delete('/products/:id/discount', (req, res) => {
   delete product.regularPrice;
   delete product.discountPercent;
   delete product.discountReason;
+  delete product.discountEndsAt;
   save();
   res.json(publicProduct(product));
 });
