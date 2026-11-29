@@ -289,11 +289,27 @@ async function sendPushToAll(payload) {
   return { sent: web.sent + fcm.sent, failed: web.failed + fcm.failed };
 }
 async function createNewsNotification(input) {
+  const selectedIds = Array.isArray(input.products) ? input.products.map(item => String(item.productId || item.id || '')).filter(Boolean) : [];
+  const productIds = selectedIds.length ? selectedIds : (input.targetProductId ? [String(input.targetProductId)] : []);
+  const attachedProducts = productIds.map(id => {
+    const product = db.products.find(p => String(p.id) === String(id));
+    if (!product) return null;
+    const supplied = Array.isArray(input.products) ? input.products.find(item => String(item.productId || item.id) === String(id)) : null;
+    return {
+      id: product.id, name: product.name, desc: product.desc || '',
+      notificationDescription: text(supplied?.description, 500) || '',
+      price: product.price, regularPrice: product.regularPrice || null,
+      discountPercent: Number(product.discountPercent) || 0,
+      image: product.image || '', photos: Array.isArray(product.photos) ? product.photos : (product.image ? [product.image] : [])
+    };
+  }).filter(Boolean);
   const notification = {
     id: nextId(), type: input.type || 'news',
     title: text(input.title, 100) || 'Новости HJ Premium Market',
     body: text(input.body, 500),
-    targetProductId: input.targetProductId ? Number(input.targetProductId) : null,
+    targetProductId: input.targetProductId ? Number(input.targetProductId) : (attachedProducts[0]?.id || null),
+    products: attachedProducts,
+    image: text(input.image, 1000),
     url: (text(input.url, 500) === '/?news=' ? '/?news=' : text(input.url, 500)) || '/',
     createdAt: new Date().toISOString(), readBy: {}
   };
@@ -303,33 +319,38 @@ async function createNewsNotification(input) {
   db.newsNotifications = db.newsNotifications.slice(0, 300);
   save();
   const delivery = await sendPushToAll({
-    title: notification.title, body: notification.body, url: notification.url,
-    tag: 'hj-news-' + notification.id, kind: notification.type || 'news'
+    title: notification.title,
+    body: notification.body || (attachedProducts.length ? attachedProducts.map(p => p.name).join(', ') : 'Новое уведомление магазина'),
+    url: notification.url, tag: 'hj-news-' + notification.id, kind: notification.type || 'news'
   });
   notification.pushSent = delivery.sent;
   return notification;
 }
 async function processDiscountNotificationQueue() {
   const queue = db.discountNotificationQueue;
-  if (!queue || !Array.isArray(queue.productIds) || !queue.productIds.length) return;
+  if (!queue) return;
   const now = Date.now();
-  if (now - Number(queue.lastAt || queue.firstAt || now) < 30 * 60 * 1000) return;
-  if (now - Number(db.discountNotificationLastSentAt || 0) < 24 * 60 * 60 * 1000) return;
-  const active = queue.productIds.map(id => db.products.find(p => String(p.id) === String(id)))
+  let entries = Array.isArray(queue.items) ? queue.items : [];
+  if (!entries.length && Array.isArray(queue.productIds)) {
+    entries = queue.productIds.map(id => ({ productId: String(id), dueAt: Number(queue.lastAt || queue.firstAt || now) + 30 * 60 * 1000 }));
+  }
+  const due = entries.filter(entry => Number(entry.dueAt) <= now);
+  if (!due.length) return;
+  const dueIds = new Set(due.map(entry => String(entry.productId)));
+  const active = [...dueIds].map(id => db.products.find(p => String(p.id) === id))
     .filter(p => p && Number(p.discountPercent) > 0 && Number(p.price) > 0);
-  db.discountNotificationQueue = null;
-  if (!active.length) { save(); return; }
-  db.discountNotificationLastSentAt = now;
+  db.discountNotificationQueue.items = entries.filter(entry => !dueIds.has(String(entry.productId)));
+  if (!db.discountNotificationQueue.items.length) db.discountNotificationQueue = null;
   save();
-  const names = active.slice(0, 3).map(p => p.name).join(', ');
+  if (!active.length) return;
   await createNewsNotification({
     type: 'sale', title: '🔥 Новые скидки в HJ Premium Market!',
-    body: 'Уже ' + active.length + ' товаров со специальными ценами. ' +
-      (names ? 'Например: ' + names + '. ' : '') + 'Успейте посмотреть! 🎁',
+    body: 'В магазине появились товары со скидками. Посмотрите специальные цены!',
+    products: active.map(product => ({ productId: product.id, description: product.discountReason || product.desc || 'Специальная цена уже действует.' })),
     url: '/?view=sale'
   });
 }
-setInterval(() => processDiscountNotificationQueue().catch(error => console.error('Discount notification queue:', error)), 60 * 1000);
+setInterval(() => processDiscountNotificationQueue().catch(error => console.error('Discount notification queue:', error)), 30 * 1000);
 
 function saveImage(data) {
   const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(data || ''));
@@ -1714,20 +1735,31 @@ admin.post('/messages/:uid', async (req, res) => {
 
 
 admin.get('/notifications', (req, res) => {
-  res.json({ notifications: db.newsNotifications.slice(0, 100), subscriptions: db.pushSubscriptions.length, androidDevices: db.fcmTokens.length });
+  res.json({ notifications: db.newsNotifications.slice(0, 200), subscriptions: db.pushSubscriptions.length, androidDevices: db.fcmTokens.length });
 });
 admin.post('/notifications', async (req, res) => {
   const type = ['news','product','top','sale'].includes(req.body?.type) ? req.body.type : 'news';
-  const title = text(req.body?.title, 100), body = text(req.body?.body, 500);
-  if (!title || !body) return errorResponse(res, 'Укажите заголовок и текст уведомления');
-  const targetProductId = req.body?.targetProductId ? Number(req.body.targetProductId) : null;
-  if (type === 'product' && (!targetProductId || !db.products.some(p => p.id === targetProductId))) return errorResponse(res, 'Выберите существующий товар');
+  const title = text(req.body?.title, 100) || (type === 'product' ? 'Новые поступления' : type === 'sale' ? 'Скидки в магазине' : type === 'top' ? 'Важное сообщение' : 'Новости магазина');
+  const body = text(req.body?.body, 500);
+  const products = Array.isArray(req.body?.products) ? req.body.products.slice(0, 30).map(item => ({productId:Number(item.productId),description:text(item.description,500)})).filter(item => item.productId && db.products.some(p=>p.id===item.productId)) : [];
+  const targetProductId = req.body?.targetProductId ? Number(req.body.targetProductId) : (products[0]?.productId || null);
+  if (type === 'product' && !products.length && (!targetProductId || !db.products.some(p => p.id === targetProductId))) return errorResponse(res, 'Выберите хотя бы один товар');
+  if (type === 'sale' && !body && !products.length) return errorResponse(res, 'Добавьте описание акции или выберите товары со скидкой');
+  if (type !== 'product' && type !== 'sale' && !body) return errorResponse(res, 'Напишите текст уведомления');
   const item = await createNewsNotification({
-    type, title, body, targetProductId,
+    type, title, body, targetProductId, products,
+    image: text(req.body?.image,1000),
     url: type === 'sale' ? '/?view=sale' : type === 'product' ? '/?product=' + targetProductId : type === 'top' ? '/?view=home' : '/?news='
   });
   save();
   res.json({ ok: true, notification: item, pushSent: item.pushSent || 0, subscriptions: db.pushSubscriptions.length, androidDevices: db.fcmTokens.length });
+});
+admin.delete('/notifications/:id', (req, res) => {
+  const index = db.newsNotifications.findIndex(item => String(item.id) === String(req.params.id));
+  if (index < 0) return errorResponse(res, 'Уведомление не найдено', 404);
+  const [removed] = db.newsNotifications.splice(index, 1);
+  save();
+  res.json({ok:true,id:removed.id});
 });
 
 // Customer directory for the owner panel. Private contact details are returned only
@@ -1938,12 +1970,14 @@ admin.post('/products/:id/discount', (req, res) => {
   product.price = discountedPrice;
   if (permanent) delete product.discountEndsAt;
   else product.discountEndsAt = Date.now() + durationDays * 24 * 60 * 60 * 1000;
+  const now = Date.now();
+  const queue = db.discountNotificationQueue && typeof db.discountNotificationQueue === 'object' ? db.discountNotificationQueue : { items: [] };
+  let queued = Array.isArray(queue.items) ? queue.items : (Array.isArray(queue.productIds) ? queue.productIds.map(id => ({productId:String(id),dueAt:Number(queue.lastAt || queue.firstAt || now)+30*60*1000})) : []);
+  queued = queued.filter(entry => String(entry.productId) !== String(product.id));
+  queued.push({ productId: String(product.id), dueAt: now + 30 * 60 * 1000 });
+  db.discountNotificationQueue = { items: queued };
   save();
-  db.discountNotificationQueue = db.discountNotificationQueue || { firstAt: Date.now(), lastAt: Date.now(), productIds: [] };
-  db.discountNotificationQueue.lastAt = Date.now();
-  db.discountNotificationQueue.productIds = [...new Set([...(db.discountNotificationQueue.productIds || []), String(product.id)])];
-  save();
-  res.json({...publicProduct(product), discountEndsAt: product.discountEndsAt || null});
+  res.json({...publicProduct(product), discountEndsAt: product.discountEndsAt || null, notificationScheduledAt: now + 30 * 60 * 1000});
 });
 
 admin.delete('/products/:id/discount', (req, res) => {
@@ -1954,6 +1988,12 @@ admin.delete('/products/:id/discount', (req, res) => {
   delete product.discountPercent;
   delete product.discountReason;
   delete product.discountEndsAt;
+  if (db.discountNotificationQueue) {
+    const queue = db.discountNotificationQueue;
+    if (Array.isArray(queue.items)) queue.items = queue.items.filter(entry => String(entry.productId) !== String(product.id));
+    if (Array.isArray(queue.productIds)) queue.productIds = queue.productIds.filter(id => String(id) !== String(product.id));
+    if (!(queue.items?.length || queue.productIds?.length)) db.discountNotificationQueue = null;
+  }
   save();
   res.json(publicProduct(product));
 });
