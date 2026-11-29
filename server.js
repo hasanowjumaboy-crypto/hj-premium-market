@@ -946,12 +946,14 @@ app.delete('/api/fcm/register', identifyCustomer, (req, res) => {
   res.json({ ok: true });
 });
 app.get('/api/notifications/unread', identifyCustomer, (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   const unreadNews = db.newsNotifications.filter(item => !item.readBy?.[req.uid]).length;
   const chat = db.messages.find(item => item.uid === req.uid);
   const unreadChat = (chat?.messages || []).filter(item => item.sender === 'admin' && !item.readByCustomer && !item.deletedForEveryone && !(item.hiddenFor || []).includes('customer')).length;
   res.json({ unreadNews, unreadChat, total: unreadNews + unreadChat });
 });
 app.get('/api/notifications', identifyCustomer, (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   const items = db.newsNotifications.slice(0, 100).map(item => ({ ...item, read: Boolean(item.readBy?.[req.uid]) }));
   res.json({ notifications: items, unread: items.filter(item => !item.read).length });
 });
