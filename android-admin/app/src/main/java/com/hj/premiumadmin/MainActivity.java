@@ -336,7 +336,16 @@ public class MainActivity extends FragmentActivity {
 
     private int dp(int value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
     @Override public void onBackPressed() {
-        if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed();
+        if (web != null) {
+            web.evaluateJavascript("(function(){try{return window.hjAdminHandleBack&&window.hjAdminHandleBack()?'handled':'fallback'}catch(e){return 'fallback'}})()", value -> {
+                if (!"\"handled\"".equals(value)) {
+                    if (web != null && web.canGoBack()) web.goBack();
+                    else finish();
+                }
+            });
+            return;
+        }
+        super.onBackPressed();
     }
     @Override protected void onSaveInstanceState(Bundle out) {
         if (web != null) web.saveState(out);
