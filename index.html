@@ -207,7 +207,7 @@ async function openNotifications(){
   const typeOrder=['news','product','top','sale'];
   const row=item=>'<button type="button" data-news-open="'+esc(item.id)+'" style="display:block;width:100%;text-align:left;border:1px solid #e8eaf0;border-radius:12px;background:#fff;padding:12px;margin:8px 0;color:#171923"><b>'+esc(item.title)+'</b><div style="font-size:12px;color:#626a77;margin-top:5px">'+esc(item.body)+'</div><div style="font-size:10px;color:#9298a3;margin-top:7px">'+esc(item.createdAt?new Date(item.createdAt).toLocaleString('ru-RU'):'')+'</div></button>';
   const sections=typeOrder.map(type=>{const group=items.filter(item=>(['product','top','sale'].includes(item.type)?item.type:'news')===type);return '<section style="margin:12px 0 18px"><h4 style="font-size:14px;font-weight:800;margin:0 0 7px;padding-bottom:7px;border-bottom:1px solid #eceef2">'+typeNames[type]+'</h4>'+(group.length?group.map(row).join(''):'<div style="font-size:12px;color:#9298a3;padding:8px 2px">Пока нет уведомлений</div>')+'</section>'}).join('');
-  modal=document.createElement('div');modal.className='modalback';modal.id='hjNewsCenter';
+  const modal=document.createElement('div');modal.className='modalback';modal.id='hjNewsCenter';
   modal.innerHTML='<div class="modal" style="max-width:620px;margin:auto;height:auto;max-height:90vh;border-radius:18px"><div class="modalhead"><h3>🔔 Уведомления магазина</h3><button class="close" type="button">×</button></div><div id="hjNewsItems">'+sections+'</div></div>';
   const close=()=>{modal.remove();updateCustomerBadges()};
   document.body.appendChild(modal);modal.querySelector('.close').onclick=close;modal.onclick=e=>{if(e.target===modal)close()};
