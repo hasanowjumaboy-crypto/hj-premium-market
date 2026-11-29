@@ -2,6 +2,11 @@ package com.hj.premiumadmin;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.provider.Settings;
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
+import androidx.core.content.ContextCompat;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Intent;
@@ -28,11 +33,15 @@ import android.graphics.Color;
 
 import com.google.firebase.messaging.FirebaseMessaging;
 import org.json.JSONObject;
+import java.util.concurrent.Executor;
 
 public class MainActivity extends Activity {
     private static final String ADMIN_URL = "https://hj-premium-market-production.up.railway.app/admin";
     private static final String PREFS = "hj_admin_push";
     private static final String SOUND_KEY = "notification_sound_uri";
+    private boolean needsAuthentication = true;
+    private boolean authInProgress = false;
+    private boolean initialUrlLoaded = false;
     private WebView web;
     private ProgressBar progress;
     private ValueCallback<Uri[]> filePathCallback;
@@ -92,7 +101,7 @@ public class MainActivity extends Activity {
         settings.setDisplayZoomControls(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
-        settings.setUserAgentString(settings.getUserAgentString() + " HJAdminAndroid/1.2.1");
+        settings.setUserAgentString(settings.getUserAgentString() + " HJAdminAndroid/1.2.2");
         web.setBackgroundColor(Color.rgb(244,245,248));
         web.addJavascriptInterface(new AdminNativeBridge(), "HJAdminNative");
         web.setWebChromeClient(new WebChromeClient() {
@@ -118,8 +127,66 @@ public class MainActivity extends Activity {
             }
         });
         web.clearCache(false);
-        web.loadUrl(resolveNotificationUrl(getIntent()));
         fetchFcmToken();
+    }
+
+
+    @Override protected void onStart() {
+        super.onStart();
+        if (web != null && needsAuthentication && !authInProgress) authenticateAdmin();
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        needsAuthentication = true;
+    }
+
+    private void authenticateAdmin() {
+        if (authInProgress || isFinishing()) return;
+        int authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG
+                | BiometricManager.Authenticators.DEVICE_CREDENTIAL;
+        int availability = BiometricManager.from(this).canAuthenticate(authenticators);
+        if (availability != BiometricManager.BIOMETRIC_SUCCESS) {
+            String message = availability == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED
+                    ? "На телефоне не настроен отпечаток пальца или PIN-код. Настройте блокировку экрана и биометрию в параметрах телефона, затем откройте AJ Admin снова."
+                    : "Телефон не поддерживает безопасную биометрическую проверку или блокировку экрана. Настройте защиту устройства и попробуйте снова.";
+            new AlertDialog.Builder(this).setTitle("Защита входа AJ Admin").setMessage(message)
+                    .setPositiveButton("Настройки", (d, w) -> {
+                        try { startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS)); } catch (Exception ignored) { }
+                    }).setNegativeButton("Закрыть", (d, w) -> finish()).setCancelable(false).show();
+            return;
+        }
+        authInProgress = true;
+        Executor executor = ContextCompat.getMainExecutor(this);
+        BiometricPrompt prompt = new BiometricPrompt(this, executor, new BiometricPrompt.AuthenticationCallback() {
+            @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                authInProgress = false;
+                needsAuthentication = false;
+                if (!initialUrlLoaded && web != null) {
+                    initialUrlLoaded = true;
+                    web.loadUrl(resolveNotificationUrl(getIntent()));
+                }
+            }
+            @Override public void onAuthenticationError(int errorCode, CharSequence errString) {
+                authInProgress = false;
+                if (errorCode == BiometricPrompt.ERROR_USER_CANCELED
+                        || errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON
+                        || errorCode == BiometricPrompt.ERROR_CANCELED) {
+                    finish();
+                } else {
+                    new AlertDialog.Builder(MainActivity.this).setTitle("Вход не выполнен")
+                            .setMessage(errString == null ? "Не удалось подтвердить вход." : errString.toString())
+                            .setPositiveButton("Повторить", (d, w) -> authenticateAdmin())
+                            .setNegativeButton("Закрыть", (d, w) -> finish()).setCancelable(false).show();
+                }
+            }
+            @Override public void onAuthenticationFailed() { }
+        });
+        BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Вход в AJ Admin")
+                .setSubtitle("Подтвердите личность отпечатком пальца или PIN-кодом телефона")
+                .setAllowedAuthenticators(authenticators).build();
+        prompt.authenticate(info);
     }
 
     private void openSoundPicker() {
@@ -189,7 +256,7 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (web != null) web.loadUrl(resolveNotificationUrl(intent));
+        if (web != null && !needsAuthentication) web.loadUrl(resolveNotificationUrl(intent));
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
