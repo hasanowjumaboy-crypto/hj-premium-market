@@ -1639,7 +1639,8 @@ admin.delete('/push/subscribe', (req, res) => {
 
 
 admin.get('/stats', (req, res) => {
-  const activeOrders = db.orders.filter(order => order.status !== 'Отменён');
+  const totalOrders = db.orders.filter(order => !order.hiddenForAdmin).length;
+  const activeOrders = db.orders.filter(order => !order.hiddenForAdmin && order.status !== 'Отменён');
   const sales = new Map();
 
   activeOrders.forEach(order => {
@@ -1680,7 +1681,7 @@ admin.get('/stats', (req, res) => {
   const salesRevenue = Math.round(salesProducts.reduce((sum, row) => sum + row.revenue, 0) * 100) / 100;
 
   res.json({
-    orders: db.orders.length,
+    orders: totalOrders,
     products: db.products.length,
     customers: new Set([...Object.keys(db.profiles), ...db.orders.map(order => order.uid)]).size,
     active: activeOrders.length,
