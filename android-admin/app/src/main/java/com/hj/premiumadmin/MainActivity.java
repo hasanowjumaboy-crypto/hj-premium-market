@@ -53,6 +53,9 @@ public class MainActivity extends FragmentActivity {
     private static final String TOKEN_ALIAS = "hj_admin_saved_token";
     private static final String TOKEN_CIPHER = "admin_token_cipher";
     private static final String TOKEN_IV = "admin_token_iv";
+    private static final String PASSWORD_ALIAS = "hj_admin_saved_password";
+    private static final String PASSWORD_CIPHER = "admin_password_cipher";
+    private static final String PASSWORD_IV = "admin_password_iv";
     private boolean needsAuthentication = true;
     private boolean authInProgress = false;
     private boolean initialUrlLoaded = false;
@@ -81,6 +84,7 @@ public class MainActivity extends FragmentActivity {
             needsAuthentication = true;
         }
         @JavascriptInterface public void saveAdminToken(String token) { saveEncryptedAdminToken(token); }
+        @JavascriptInterface public void saveAdminPassword(String password) { saveEncryptedAdminPassword(password); }
         @JavascriptInterface public String getSavedAdminToken() { return readEncryptedAdminToken(); }
         @JavascriptInterface public void requestBiometricAuth() { runOnUiThread(() -> authenticateAdmin()); }
         @JavascriptInterface public void openNotificationSoundSettings() {
@@ -183,12 +187,12 @@ public class MainActivity extends FragmentActivity {
         BiometricPrompt prompt = new BiometricPrompt(this, executor, new BiometricPrompt.AuthenticationCallback() {
             @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
                 authInProgress = false;
-                String savedToken = readEncryptedAdminToken();
-                if (savedToken.isEmpty()) {
-                    notifyBiometricError("Сначала один раз войдите по паролю админки. После этого вход по отпечатку будет доступен.");
+                String savedPassword = readEncryptedAdminPassword();
+                if (savedPassword.isEmpty()) {
+                    notifyBiometricError("Сначала войдите по паролю один раз. После этого отпечаток будет открывать админку.");
                     return;
                 }
-                if (web != null) web.evaluateJavascript("window.hjAdminBiometricLogin && window.hjAdminBiometricLogin(" + JSONObject.quote(savedToken) + ");", null);
+                if (web != null) web.evaluateJavascript("window.hjAdminBiometricLogin && window.hjAdminBiometricLogin(" + JSONObject.quote(savedPassword) + ");", null);
             }
             @Override public void onAuthenticationError(int errorCode, CharSequence errString) {
                 authInProgress = false;
@@ -228,6 +232,40 @@ public class MainActivity extends FragmentActivity {
                     .putString(TOKEN_CIPHER, Base64.encodeToString(encrypted, Base64.NO_WRAP))
                     .putString(TOKEN_IV, Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP)).apply();
         } catch (Exception ignored) { }
+    }
+
+    private void saveEncryptedAdminPassword(String password) {
+        if (password == null || password.isEmpty()) return;
+        try {
+            KeyStore ks = KeyStore.getInstance("AndroidKeyStore"); ks.load(null);
+            SecretKey key;
+            if (ks.containsAlias(PASSWORD_ALIAS)) key = (SecretKey) ks.getKey(PASSWORD_ALIAS, null);
+            else {
+                KeyGenerator gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+                gen.init(new KeyGenParameterSpec.Builder(PASSWORD_ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                        .setRandomizedEncryptionRequired(true).build());
+                key = gen.generateKey();
+            }
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE, key);
+            byte[] encrypted = cipher.doFinal(password.getBytes(StandardCharsets.UTF_8));
+            getSharedPreferences(AUTH_PREFS, MODE_PRIVATE).edit()
+                    .putString(PASSWORD_CIPHER, Base64.encodeToString(encrypted, Base64.NO_WRAP))
+                    .putString(PASSWORD_IV, Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP)).apply();
+        } catch (Exception ignored) { }
+    }
+
+    private String readEncryptedAdminPassword() {
+        try {
+            android.content.SharedPreferences prefs = getSharedPreferences(AUTH_PREFS, MODE_PRIVATE);
+            String enc = prefs.getString(PASSWORD_CIPHER, ""), iv = prefs.getString(PASSWORD_IV, "");
+            if (enc.isEmpty() || iv.isEmpty()) return "";
+            KeyStore ks = KeyStore.getInstance("AndroidKeyStore"); ks.load(null);
+            SecretKey key = (SecretKey) ks.getKey(PASSWORD_ALIAS, null); if (key == null) return "";
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)));
+            return new String(cipher.doFinal(Base64.decode(enc, Base64.NO_WRAP)), StandardCharsets.UTF_8);
+        } catch (Exception ignored) { return ""; }
     }
 
     private String readEncryptedAdminToken() {
