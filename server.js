@@ -235,11 +235,15 @@ async function sendFcmToTokens(records, payload, tokenStore = db.fcmTokens) {
     try {
       await firebaseMessaging.send({
         token: record.token,
-        notification: {
-          title: String(payload.title || 'HJ PREMIUM MARKET').slice(0, 100),
-          body: String(payload.body || 'У вас новое уведомление').slice(0, 500)
-        },
+        ...(tokenStore === db.adminFcmTokens ? {} : {
+          notification: {
+            title: String(payload.title || 'HJ PREMIUM MARKET').slice(0, 100),
+            body: String(payload.body || 'У вас новое уведомление').slice(0, 500)
+          }
+        }),
         data: {
+          title: String(payload.title || 'HJ PREMIUM MARKET').slice(0, 100),
+          body: String(payload.body || 'У вас новое уведомление').slice(0, 500),
           url: String(payload.url || '/'),
           kind: String(payload.kind || 'news'),
           tag: String(payload.tag || 'hj-market-notification')
