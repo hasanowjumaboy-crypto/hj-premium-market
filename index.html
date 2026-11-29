@@ -344,8 +344,7 @@ function profileView(){
  </div>
  <div style="margin:10px 0 12px"><button type="button" class="secondary" id="openSellerChat" style="width:100%;text-align:left;padding:11px 13px;font-size:13px;font-weight:650">✉　Чат с продавцом <span id="sellerChatUnread" class="count" style="display:${state.unreadChat?'inline-flex':'none'};float:right">${state.unreadChat>99?'99+':state.unreadChat}</span><span style="float:right">›</span></button></div>
  ${telegram()&&!p.phone?'<div class="profilebox" style="padding:10px 12px"><div style="font-size:12px;font-weight:700;margin-bottom:7px">Добавить номер из Telegram</div><button type="button" class="secondary" id="shareTelegramContact" style="width:100%;font-size:12px">Поделиться номером телефона</button><div class="notice" style="margin-bottom:0">Номер будет передан только после вашего разрешения.</div></div>':''}
- <button type="button" id="trackOrders" class="secondary" style="width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left;padding:14px 15px;margin:12px 0 8px;border:1px solid #e1e5ec;border-radius:13px;background:#fff;font-weight:800;font-size:14px"><span>📦　ОТСЛЕЖИВАНИЕ ЗАКАЗА</span><span style="font-size:20px">›</span></button>
- <div class="sectionhead"><h2>Отслеживание заказов</h2></div><div id="myOrders"><div class="loading">Загрузка заказов…</div></div>
+ <div class="sectionhead"><h2>Мои заказы</h2></div><div id="myOrders"><div class="loading">Загрузка заказов…</div></div>
  <div class="profile-app-actions">
   <button type="button" id="installShopApp" class="profile-install-btn"><span class="profile-action-icon">↓</span><span>Установить приложение</span></button>
   <button type="button" id="shareReferral" class="profile-share-btn"><span class="profile-action-icon">↗</span><span>Поделиться магазином</span></button>
