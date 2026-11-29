@@ -646,7 +646,7 @@ async function beginTelegramLogin(){
   hint.textContent=error.message||'Не удалось подключиться. Попробуйте ещё раз.';
  }
 }
-async function loadData(){try{const [cfg,cats,products]=await Promise.all([api('/api/config'),api('/api/categories'),api('/api/products')]);state.config={...state.config,...cfg};state.categories=Array.isArray(cats)?cats:(cats.categories||[]);state.products=Array.isArray(products)?products:(products.products||[])}catch(e){console.error(e);toast('Не удалось загрузить магазин: '+e.message)}}
+async function loadData(){try{const [cfg,cats,products]=await Promise.all([api('/api/config',{cache:'no-store'}),api('/api/categories',{cache:'no-store'}),api('/api/products',{cache:'no-store'})]);state.config={...state.config,...cfg};state.categories=Array.isArray(cats)?cats:(cats.categories||[]);state.products=Array.isArray(products)?products:(products.products||[])}catch(e){console.error(e);toast('Не удалось загрузить магазин: '+e.message)}}
 // Admin interface is served only at /admin; every admin API call is protected by the server token.
 function base64urlToBuffer(value){const s=String(value||'').replace(/-/g,'+').replace(/_/g,'/');const padded=s+'='.repeat((4-s.length%4)%4);const raw=atob(padded);return Uint8Array.from(raw,c=>c.charCodeAt(0)).buffer}
 function bufferToBase64url(value){const bytes=new Uint8Array(value);let binary='';for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);return btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
