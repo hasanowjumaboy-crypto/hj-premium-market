@@ -1,7 +1,10 @@
 package com.hj.premiumadmin;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.webkit.JavascriptInterface;
@@ -17,23 +20,36 @@ import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 import android.graphics.Color;
 
+import com.google.firebase.messaging.FirebaseMessaging;
+import org.json.JSONObject;
+
 public class MainActivity extends Activity {
+    private static final String ADMIN_URL = "https://hj-premium-market-production.up.railway.app/admin";
+    private static final String PREFS = "hj_admin_push";
+    private WebView web;
+    private ProgressBar progress;
+    private ValueCallback<Uri[]> filePathCallback;
+    private static final int FILE_CHOOSER_REQUEST = 1001;
+    private static final int NOTIFICATION_PERMISSION_REQUEST = 2001;
+
     public class AdminNativeBridge {
         @JavascriptInterface public String getBootMarker() {
             long bootTime = System.currentTimeMillis() - SystemClock.elapsedRealtime();
             return String.valueOf((bootTime / 60000L) * 60000L);
         }
+        @JavascriptInterface public String getFcmToken() {
+            return getSharedPreferences(PREFS, MODE_PRIVATE).getString("fcm_token", "");
+        }
+        @JavascriptInterface public void requestFcmToken() {
+            fetchFcmToken();
+        }
     }
-    private static final String ADMIN_URL = "https://hj-premium-market-production.up.railway.app/admin";
-    private WebView web;
-    private ProgressBar progress;
-    private ValueCallback<Uri[]> filePathCallback;
-    private static final int FILE_CHOOSER_REQUEST = 1001;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(Color.rgb(16,24,39));
         getWindow().setNavigationBarColor(Color.rgb(16,24,39));
+        requestNotificationPermission();
         FrameLayout root = new FrameLayout(this);
         web = new WebView(this);
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -53,16 +69,14 @@ public class MainActivity extends Activity {
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        // Always fetch the current admin panel from the server when AJ Admin starts.
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
-        settings.setUserAgentString(settings.getUserAgentString() + " HJAdminAndroid/1.0");
+        settings.setUserAgentString(settings.getUserAgentString() + " HJAdminAndroid/1.2.0");
         web.setBackgroundColor(Color.rgb(244,245,248));
         web.addJavascriptInterface(new AdminNativeBridge(), "HJAdminNative");
         web.setWebChromeClient(new WebChromeClient() {
             @Override public void onProgressChanged(WebView view, int value) {
                 progress.setVisibility(value >= 100 ? View.GONE : View.VISIBLE);
             }
-
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (filePathCallback != null) filePathCallback.onReceiveValue(null);
                 filePathCallback = callback;
@@ -86,18 +100,55 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        // Do not restore an old WebView snapshot: load the latest deployed admin panel.
         web.clearCache(false);
-        web.loadUrl(ADMIN_URL);
+        web.loadUrl(resolveNotificationUrl(getIntent()));
+        fetchFcmToken();
+    }
+
+    private void fetchFcmToken() {
+        try {
+            FirebaseMessaging.getInstance().getToken().addOnSuccessListener(token -> {
+                if (token == null || token.trim().isEmpty()) return;
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("fcm_token", token).apply();
+                runOnUiThread(() -> {
+                    if (web != null) {
+                        String js = "window.hjAdminReceiveFcmToken && window.hjAdminReceiveFcmToken(" + JSONObject.quote(token) + ");";
+                        web.evaluateJavascript(js, null);
+                    }
+                });
+            });
+        } catch (Exception ignored) { }
+    }
+
+    private void requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATION_PERMISSION_REQUEST);
+        }
+    }
+
+    private String resolveNotificationUrl(Intent intent) {
+        if (intent == null) return ADMIN_URL;
+        String raw = intent.getStringExtra("url");
+        if (raw == null) raw = intent.getStringExtra("hj_push_url");
+        if (raw == null) raw = intent.getStringExtra("google.c.a.c_l");
+        if (raw == null || raw.isEmpty()) return ADMIN_URL;
+        if (raw.startsWith("/admin?tab=orders")) return ADMIN_URL + "?tab=orders";
+        if (raw.startsWith("/admin?tab=messages")) return ADMIN_URL + "?tab=messages";
+        return ADMIN_URL;
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String target = resolveNotificationUrl(intent);
+        if (web != null) web.loadUrl(target);
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode == FILE_CHOOSER_REQUEST) {
             if (filePathCallback != null) {
                 Uri[] results = null;
-                if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-                    results = new Uri[] { data.getData() };
-                }
+                if (resultCode == RESULT_OK && data != null && data.getData() != null) results = new Uri[] { data.getData() };
                 filePathCallback.onReceiveValue(results);
                 filePathCallback = null;
             }
