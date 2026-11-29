@@ -973,10 +973,31 @@ app.delete('/api/fcm/register', identifyCustomer, (req, res) => {
 });
 app.get('/api/notifications/unread', identifyCustomer, (req, res) => {
   res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  const unreadNews = db.newsNotifications.filter(item => !item.readBy?.[req.uid]).length;
+  const unreadItems = db.newsNotifications.filter(item => !item.readBy?.[req.uid]);
+  const unreadByType = { news: 0, product: 0, top: 0, sale: 0 };
+  for (const item of unreadItems) {
+    const type = ['product', 'top', 'sale'].includes(item.type) ? item.type : 'news';
+    unreadByType[type] += 1;
+  }
+  const unreadNews = unreadItems.length;
   const chat = db.messages.find(item => item.uid === req.uid);
   const unreadChat = (chat?.messages || []).filter(item => item.sender === 'admin' && !item.readByCustomer && !item.deletedForEveryone && !(item.hiddenFor || []).includes('customer')).length;
-  res.json({ unreadNews, unreadChat, total: unreadNews + unreadChat });
+  res.json({ unreadNews, unreadByType, unreadChat, total: unreadNews + unreadChat });
+});
+app.post('/api/notifications/read-category', identifyCustomer, (req, res) => {
+  const type = String(req.body?.type || '');
+  if (!['news', 'product', 'top', 'sale'].includes(type)) return errorResponse(res, 'Неизвестная категория уведомлений', 400);
+  const readAt = new Date().toISOString();
+  let marked = 0;
+  for (const item of db.newsNotifications) {
+    const itemType = ['product', 'top', 'sale'].includes(item.type) ? item.type : 'news';
+    if (itemType !== type || item.readBy?.[req.uid]) continue;
+    item.readBy = item.readBy && typeof item.readBy === 'object' ? item.readBy : {};
+    item.readBy[req.uid] = readAt;
+    marked += 1;
+  }
+  if (marked) save();
+  res.json({ ok: true, type, marked });
 });
 app.get('/api/notifications', identifyCustomer, (req, res) => {
   res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
