@@ -26,6 +26,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 import com.google.firebase.messaging.FirebaseMessaging;
+import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     private static final String SHOP_URL = "https://hj-premium-market-production.up.railway.app/";
@@ -55,6 +56,18 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String getFcmToken() {
             return getSharedPreferences("hj_fcm", MODE_PRIVATE).getString("fcm_token", "");
+        }
+
+        @JavascriptInterface
+        public void requestFcmToken() {
+            FirebaseMessaging.getInstance().getToken().addOnSuccessListener(token -> {
+                getSharedPreferences("hj_fcm", MODE_PRIVATE).edit().putString("fcm_token", token).apply();
+                runOnUiThread(() -> {
+                    if (webView != null) {
+                        webView.evaluateJavascript("window.hjReceiveFcmToken && window.hjReceiveFcmToken(" + JSONObject.quote(token) + ")", null);
+                    }
+                });
+            });
         }
 
         @JavascriptInterface
