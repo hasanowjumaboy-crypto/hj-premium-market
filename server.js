@@ -1002,7 +1002,13 @@ app.post('/api/notifications/read-category', identifyCustomer, (req, res) => {
 app.get('/api/notifications', identifyCustomer, (req, res) => {
   res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   const items = db.newsNotifications.slice(0, 100).map(item => ({ ...item, read: Boolean(item.readBy?.[req.uid]) }));
-  res.json({ notifications: items, unread: items.filter(item => !item.read).length });
+  const unreadByType = { news: 0, product: 0, top: 0, sale: 0 };
+  for (const item of db.newsNotifications) {
+    if (item.readBy?.[req.uid]) continue;
+    const type = ['product', 'top', 'sale'].includes(item.type) ? item.type : 'news';
+    unreadByType[type] += 1;
+  }
+  res.json({ notifications: items, unread: items.filter(item => !item.read).length, unreadByType });
 });
 app.post('/api/notifications/:id/read', identifyCustomer, (req, res) => {
   const item = db.newsNotifications.find(row => String(row.id) === String(req.params.id));
