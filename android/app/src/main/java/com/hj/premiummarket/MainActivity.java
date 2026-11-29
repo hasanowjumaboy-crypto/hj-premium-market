@@ -25,6 +25,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import com.google.firebase.messaging.FirebaseMessaging;
 
 public class MainActivity extends Activity {
     private static final String SHOP_URL = "https://hj-premium-market-production.up.railway.app/";
@@ -49,6 +50,11 @@ public class MainActivity extends Activity {
             } catch (Exception error) {
                 return 0;
             }
+        }
+
+        @JavascriptInterface
+        public String getFcmToken() {
+            return getSharedPreferences("hj_fcm", MODE_PRIVATE).getString("fcm_token", "");
         }
 
         @JavascriptInterface
@@ -79,6 +85,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        requestNotificationPermissionIfNeeded();
+        FirebaseMessaging.getInstance().getToken().addOnSuccessListener(token ->
+                getSharedPreferences("hj_fcm", MODE_PRIVATE).edit().putString("fcm_token", token).apply());
         getWindow().setStatusBarColor(android.graphics.Color.rgb(16, 24, 39));
         getWindow().setNavigationBarColor(android.graphics.Color.rgb(16, 24, 39));
         downloadManager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
@@ -116,7 +125,29 @@ public class MainActivity extends Activity {
             }
         });
         if (savedInstanceState != null) webView.restoreState(savedInstanceState);
-        else webView.loadUrl(SHOP_URL);
+        else webView.loadUrl(pushTargetFromIntent(getIntent()));
+    }
+
+    private String pushTargetFromIntent(Intent intent) {
+        String target = intent == null ? null : intent.getStringExtra("hj_push_url");
+        if (target == null || target.trim().isEmpty()) return SHOP_URL;
+        Uri uri = Uri.parse(target);
+        if (!"https".equals(uri.getScheme()) || !"hj-premium-market-production.up.railway.app".equals(uri.getHost())) return SHOP_URL;
+        return target;
+    }
+
+    private void requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 732);
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String target = pushTargetFromIntent(intent);
+        if (webView != null) webView.loadUrl(target);
     }
 
     private boolean isAllowedApkUrl(String requestedUrl) {
