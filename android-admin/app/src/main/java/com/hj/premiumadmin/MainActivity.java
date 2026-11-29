@@ -1,0 +1,78 @@
+package com.hj.premiumadmin;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.net.Uri;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.ProgressBar;
+import android.graphics.Color;
+
+public class MainActivity extends Activity {
+    private static final String ADMIN_URL = "https://hj-premium-market-production.up.railway.app/admin-app/?view=home";
+    private WebView web;
+    private ProgressBar progress;
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().setStatusBarColor(Color.rgb(16,24,39));
+        getWindow().setNavigationBarColor(Color.rgb(16,24,39));
+        FrameLayout root = new FrameLayout(this);
+        web = new WebView(this);
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setIndeterminate(true);
+        progress.setBackgroundColor(Color.rgb(213,173,104));
+        root.addView(web, new FrameLayout.LayoutParams(-1,-1));
+        FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(-1, dp(3));
+        root.addView(progress, pp);
+        setContentView(root);
+
+        WebSettings settings = web.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+        settings.setLoadsImagesAutomatically(true);
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
+        settings.setDisplayZoomControls(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setUserAgentString(settings.getUserAgentString() + " HJAdminAndroid/1.0");
+        web.setBackgroundColor(Color.rgb(244,245,248));
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onProgressChanged(WebView view, int value) {
+                progress.setVisibility(value >= 100 ? View.GONE : View.VISIBLE);
+            }
+        });
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri u = request.getUrl();
+                if ("https".equals(u.getScheme()) && "hj-premium-market-production.up.railway.app".equals(u.getHost())) return false;
+                return true;
+            }
+        });
+        if (state != null) web.restoreState(state);
+        else web.loadUrl(ADMIN_URL);
+    }
+
+    private int dp(int value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
+
+    @Override public void onBackPressed() {
+        if (web != null && web.canGoBack()) web.goBack();
+        else super.onBackPressed();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        if (web != null) web.saveState(out);
+        super.onSaveInstanceState(out);
+    }
+
+    @Override protected void onDestroy() {
+        if (web != null) { web.stopLoading(); web.destroy(); web = null; }
+        super.onDestroy();
+    }
+}
