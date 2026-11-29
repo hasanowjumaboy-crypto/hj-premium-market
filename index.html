@@ -197,20 +197,21 @@ async function requestNativeFcmToken(){
 async function openNotifications(){
  try{
   const data=await api('/api/notifications',{},'customer');
-  const items=(Array.isArray(data?.notifications)?data.notifications:[]).filter(item=>item.type==='news');
+  const items=Array.isArray(data?.notifications)?data.notifications:[];
   const unread=items.filter(item=>!item.read);
   if(unread.length){
    await Promise.all(unread.map(item=>api('/api/notifications/'+encodeURIComponent(item.id)+'/read',{method:'POST'},'customer').catch(()=>null)));
    unread.forEach(item=>{item.read=true});
   }
-  const modal=document.createElement('div');modal.className='modalback';modal.id='hjNewsCenter';
-  const row=item=>'<button type="button" data-news-open="'+esc(item.id)+'" style="display:block;width:100%;text-align:left;border:1px solid #e8eaf0;border-radius:12px;background:#fff;padding:12px;margin:8px 0;color:#171923"><div><b>'+esc(item.title)+'</b></div><div style="font-size:12px;color:#626a77;margin-top:5px">'+esc(item.body)+'</div><div style="font-size:10px;color:#9298a3;margin-top:7px">'+esc(item.createdAt?new Date(item.createdAt).toLocaleString('ru-RU'):'')+'</div></button>';
-  modal.innerHTML='<div class="modal" style="max-width:620px;margin:auto;height:auto;max-height:90vh;border-radius:18px"><div class="modalhead"><h3>🔔 Новости магазина</h3><button class="close" type="button">×</button></div><div id="hjNewsItems">'+(items.length?items.map(row).join(''):'<div class="empty">Пока новостей нет</div>')+'</div></div>';
+  const typeNames={news:'Новость',product:'Новый товар',top:'Важное',sale:'Скидка'};
+  const row=item=>'<button type="button" data-news-open="'+esc(item.id)+'" style="display:block;width:100%;text-align:left;border:1px solid #e8eaf0;border-radius:12px;background:#fff;padding:12px;margin:8px 0;color:#171923"><div style="display:flex;align-items:center;gap:7px;margin-bottom:5px"><span style="font-size:10px;font-weight:800;color:#76551f;background:#f8efdE;border-radius:7px;padding:4px 7px">'+esc(typeNames[item.type]||'Уведомление')+'</span><b>'+esc(item.title)+'</b></div><div style="font-size:12px;color:#626a77;margin-top:5px">'+esc(item.body)+'</div><div style="font-size:10px;color:#9298a3;margin-top:7px">'+esc(item.createdAt?new Date(item.createdAt).toLocaleString('ru-RU'):'')+'</div></button>';
+  modal=document.createElement('div');modal.className='modalback';modal.id='hjNewsCenter';
+  modal.innerHTML='<div class="modal" style="max-width:620px;margin:auto;height:auto;max-height:90vh;border-radius:18px"><div class="modalhead"><h3>🔔 Уведомления магазина</h3><button class="close" type="button">×</button></div><div id="hjNewsItems">'+(items.length?items.map(row).join(''):'<div class="empty">Пока уведомлений нет</div>')+'</div></div>';
   const close=()=>{modal.remove();updateCustomerBadges()};
   document.body.appendChild(modal);modal.querySelector('.close').onclick=close;modal.onclick=e=>{if(e.target===modal)close()};
-  $('[data-news-open]',modal).forEach(b=>b.onclick=()=>{const item=items.find(x=>String(x.id)===b.dataset.newsOpen);if(!item)return;close();showNewsArticle(item)});
+  $('[data-news-open]',modal).forEach(b=>b.onclick=()=>{const item=items.find(x=>String(x.id)===b.dataset.newsOpen);if(!item)return;close();if(item.type==='product'&&item.targetProductId){state.detailProductId=String(item.targetProductId);state.previousProductView='home';state.view='product';render();window.scrollTo({top:0,behavior:'instant'})}else if(item.type==='sale'){state.view='sale';render();window.scrollTo({top:0,behavior:'instant'})}else if(item.type==='top'){state.view='home';render();window.scrollTo({top:0,behavior:'instant'})}else showNewsArticle(item)});
   await updateCustomerBadges();
- }catch(e){toast('Не удалось загрузить новости: '+e.message)}
+ }catch(e){toast('Не удалось загрузить уведомления: '+e.message)}
 }
 function showNewsArticle(item){const modal=document.createElement('div');modal.className='modalback';modal.innerHTML='<div class="modal" style="max-width:620px;margin:auto;height:auto;max-height:90vh;border-radius:18px"><div class="modalhead"><h3>📢 '+esc(item.title)+'</h3><button class="close" type="button">×</button></div><p style="white-space:pre-wrap;line-height:1.6">'+esc(item.body)+'</p><p class="muted">'+esc(item.createdAt?new Date(item.createdAt).toLocaleString('ru-RU'):'')+'</p></div>';document.body.appendChild(modal);modal.querySelector('.close').onclick=()=>modal.remove();modal.onclick=e=>{if(e.target===modal)modal.remove()}}
 
