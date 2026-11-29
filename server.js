@@ -1748,7 +1748,7 @@ admin.post('/notifications', async (req, res) => {
   if (type !== 'product' && type !== 'sale' && !body) return errorResponse(res, 'Напишите текст уведомления');
   const item = await createNewsNotification({
     type, title, body, targetProductId, products,
-    image: text(req.body?.image,1000),
+    image: req.body?.image ? saveImage(req.body.image) : '',
     url: type === 'sale' ? '/?view=sale' : type === 'product' ? '/?product=' + targetProductId : type === 'top' ? '/?view=home' : '/?news='
   });
   save();
@@ -1758,6 +1758,7 @@ admin.delete('/notifications/:id', (req, res) => {
   const index = db.newsNotifications.findIndex(item => String(item.id) === String(req.params.id));
   if (index < 0) return errorResponse(res, 'Уведомление не найдено', 404);
   const [removed] = db.newsNotifications.splice(index, 1);
+  if (removed.image) removeImage(removed.image);
   save();
   res.json({ok:true,id:removed.id});
 });
