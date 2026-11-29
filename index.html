@@ -153,7 +153,8 @@ window.addEventListener('popstate',event=>{
    const tg=window.Telegram?.WebApp;
    if(tg&&typeof tg.close==='function'){tg.close();return}
    if(window.HJAndroid&&typeof window.HJAndroid.closeApp==='function'){window.HJAndroid.closeApp();return}
-   toast('Чтобы закрыть магазин, используйте кнопку выхода Android');
+   try{window.close()}catch{}
+   toast('Если магазин не закрылся, оболочке Android нужна команда закрытия приложения');
   }else{hjExitTapAt=now;toast('Нажмите «Назад» ещё раз, чтобы выйти из магазина')}
   history.pushState({hjShopRoot:true,hjShopPage:hjPageSnapshot()},'',location.href);
   hjRootHistoryReady=true;hjLastPageKey=hjPageKey();
