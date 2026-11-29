@@ -3,6 +3,8 @@ package com.hj.premiumadmin;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.SystemClock;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.ValueCallback;
 import android.webkit.WebResourceRequest;
@@ -16,6 +18,11 @@ import android.widget.ProgressBar;
 import android.graphics.Color;
 
 public class MainActivity extends Activity {
+    public class AdminNativeBridge {
+        @JavascriptInterface public String getBootMarker() {
+            return String.valueOf(System.currentTimeMillis() - SystemClock.elapsedRealtime());
+        }
+    }
     private static final String ADMIN_URL = "https://hj-premium-market-production.up.railway.app/admin";
     private WebView web;
     private ProgressBar progress;
@@ -49,6 +56,7 @@ public class MainActivity extends Activity {
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setUserAgentString(settings.getUserAgentString() + " HJAdminAndroid/1.0");
         web.setBackgroundColor(Color.rgb(244,245,248));
+        web.addJavascriptInterface(new AdminNativeBridge(), "HJAdminNative");
         web.setWebChromeClient(new WebChromeClient() {
             @Override public void onProgressChanged(WebView view, int value) {
                 progress.setVisibility(value >= 100 ? View.GONE : View.VISIBLE);
