@@ -1509,7 +1509,7 @@ function applyBotAction(action) {
     else {order.cancelReason='';order.cancelledAt='';order.cancelledBy='';}
     save();
     if (statusChanged && customerFacingOrderStatus(order) !== previousCustomerStatus) {
-      await sendOrderStatusPush(order, status).catch(error => console.warn('Order status push failed:', error.message || error));
+      sendOrderStatusPush(order, status).catch(error => console.warn('Order status push failed:', error.message || error));
     }
     return {ok:true,message:'Статус заказа изменён',order:{id:order.id,status:order.status,total:order.total}};
   }
