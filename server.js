@@ -1,5 +1,6 @@
 import express from 'express';
 import webpush from 'web-push';
+import admin from 'firebase-admin';
 import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from '@simplewebauthn/server';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -60,6 +61,7 @@ if (fs.existsSync(DB_FILE)) {
 if (!Array.isArray(db.messages)) db.messages = [];
 if (!Array.isArray(db.newsNotifications)) db.newsNotifications = [];
 if (!Array.isArray(db.pushSubscriptions)) db.pushSubscriptions = [];
+if (!Array.isArray(db.fcmTokens)) db.fcmTokens = [];
 if (!db.carts || typeof db.carts !== 'object' || Array.isArray(db.carts)) db.carts = {};
 if (!Array.isArray(db.botPending)) db.botPending = [];
 
@@ -204,6 +206,62 @@ const WEB_PUSH_PUBLIC_KEY = process.env.WEB_PUSH_PUBLIC_KEY || '';
 const WEB_PUSH_PRIVATE_KEY = process.env.WEB_PUSH_PRIVATE_KEY || '';
 const WEB_PUSH_SUBJECT = process.env.WEB_PUSH_SUBJECT || 'https://hj-premium-market-production.up.railway.app';
 if (WEB_PUSH_PUBLIC_KEY && WEB_PUSH_PRIVATE_KEY) webpush.setVapidDetails(WEB_PUSH_SUBJECT, WEB_PUSH_PUBLIC_KEY, WEB_PUSH_PRIVATE_KEY);
+
+let firebaseMessaging = null;
+const FIREBASE_SERVICE_ACCOUNT_JSON = process.env.FIREBASE_SERVICE_ACCOUNT_JSON || '';
+if (FIREBASE_SERVICE_ACCOUNT_JSON) {
+  try {
+    const serviceAccount = JSON.parse(FIREBASE_SERVICE_ACCOUNT_JSON);
+    if (!serviceAccount.project_id || !serviceAccount.client_email || !serviceAccount.private_key) {
+      throw new Error('Firebase service account JSON is incomplete');
+    }
+    const firebaseApp = admin.apps.length
+      ? admin.app()
+      : admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
+    firebaseMessaging = admin.messaging(firebaseApp);
+    console.log('Firebase Admin Messaging initialized for project:', serviceAccount.project_id);
+  } catch (error) {
+    console.error('Firebase Admin initialization failed:', error.message);
+  }
+}
+
+async function sendFcmToTokens(records, payload) {
+  if (!firebaseMessaging || !records.length) return { sent: 0, failed: 0 };
+  let sent = 0, failed = 0;
+  const invalid = new Set();
+  for (const record of records) {
+    try {
+      await firebaseMessaging.send({
+        token: record.token,
+        notification: {
+          title: String(payload.title || 'HJ PREMIUM MARKET').slice(0, 100),
+          body: String(payload.body || 'У вас новое уведомление').slice(0, 500)
+        },
+        data: {
+          url: String(payload.url || '/'),
+          kind: String(payload.kind || 'news'),
+          tag: String(payload.tag || 'hj-market-notification')
+        },
+        android: { priority: 'high' }
+      });
+      sent++;
+    } catch (error) {
+      failed++;
+      const code = String(error.code || '');
+      if (code.includes('registration-token-not-registered') || code.includes('invalid-registration-token')) {
+        invalid.add(record.token);
+      } else {
+        console.warn('FCM delivery failed:', code || 'unknown');
+      }
+    }
+  }
+  if (invalid.size) {
+    db.fcmTokens = db.fcmTokens.filter(item => !invalid.has(item.token));
+    save();
+  }
+  return { sent, failed };
+}
+
 async function sendPushToSubscriptions(subscriptions, payload) {
   if (!WEB_PUSH_PUBLIC_KEY || !WEB_PUSH_PRIVATE_KEY) return { sent: 0, failed: 0 };
   let sent = 0, failed = 0;
@@ -221,7 +279,14 @@ async function sendPushToSubscriptions(subscriptions, payload) {
   return { sent, failed };
 }
 async function sendPushToUid(uid, payload) {
-  return sendPushToSubscriptions(db.pushSubscriptions.filter(item => item.uid === uid), payload);
+  const web = await sendPushToSubscriptions(db.pushSubscriptions.filter(item => item.uid === uid), payload);
+  const fcm = await sendFcmToTokens(db.fcmTokens.filter(item => item.uid === uid), payload);
+  return { sent: web.sent + fcm.sent, failed: web.failed + fcm.failed };
+}
+async function sendPushToAll(payload) {
+  const web = await sendPushToSubscriptions(db.pushSubscriptions, payload);
+  const fcm = await sendFcmToTokens(db.fcmTokens, payload);
+  return { sent: web.sent + fcm.sent, failed: web.failed + fcm.failed };
 }
 async function createNewsNotification(input) {
   const notification = {
@@ -237,9 +302,9 @@ async function createNewsNotification(input) {
   db.newsNotifications.unshift(notification);
   db.newsNotifications = db.newsNotifications.slice(0, 300);
   save();
-  const delivery = await sendPushToSubscriptions(db.pushSubscriptions, {
+  const delivery = await sendPushToAll({
     title: notification.title, body: notification.body, url: notification.url,
-    tag: 'hj-news-' + notification.id, kind: 'news'
+    tag: 'hj-news-' + notification.id, kind: notification.type || 'news'
   });
   notification.pushSent = delivery.sent;
   return notification;
@@ -863,6 +928,20 @@ app.post('/api/push/subscribe', identifyCustomer, (req, res) => {
 app.delete('/api/push/subscribe', identifyCustomer, (req, res) => {
   const endpoint = text(req.body?.endpoint, 2000);
   db.pushSubscriptions = db.pushSubscriptions.filter(item => !(item.uid === req.uid && (!endpoint || item.endpoint === endpoint)));
+  save();
+  res.json({ ok: true });
+});
+app.post('/api/fcm/register', identifyCustomer, (req, res) => {
+  const token = text(req.body?.token, 4096);
+  if (!token || token.length < 20) return errorResponse(res, 'Некорректный FCM-токен');
+  db.fcmTokens = db.fcmTokens.filter(item => item.token !== token);
+  db.fcmTokens.push({ uid: req.uid, token, updatedAt: new Date().toISOString() });
+  save();
+  res.json({ ok: true });
+});
+app.delete('/api/fcm/register', identifyCustomer, (req, res) => {
+  const token = text(req.body?.token, 4096);
+  db.fcmTokens = db.fcmTokens.filter(item => item.uid !== req.uid || (token && item.token !== token));
   save();
   res.json({ ok: true });
 });
@@ -1633,7 +1712,7 @@ admin.post('/messages/:uid', async (req, res) => {
 
 
 admin.get('/notifications', (req, res) => {
-  res.json({ notifications: db.newsNotifications.slice(0, 100), subscriptions: db.pushSubscriptions.length });
+  res.json({ notifications: db.newsNotifications.slice(0, 100), subscriptions: db.pushSubscriptions.length, androidDevices: db.fcmTokens.length });
 });
 admin.post('/notifications', async (req, res) => {
   const type = ['news','product','top','sale'].includes(req.body?.type) ? req.body.type : 'news';
@@ -1646,7 +1725,7 @@ admin.post('/notifications', async (req, res) => {
     url: type === 'sale' ? '/?view=sale' : type === 'product' ? '/?product=' + targetProductId : type === 'top' ? '/?view=home' : '/?news='
   });
   save();
-  res.json({ ok: true, notification: item, pushSent: item.pushSent || 0, subscriptions: db.pushSubscriptions.length });
+  res.json({ ok: true, notification: item, pushSent: item.pushSent || 0, subscriptions: db.pushSubscriptions.length, androidDevices: db.fcmTokens.length });
 });
 
 // Customer directory for the owner panel. Private contact details are returned only
