@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "436556219491",
+    "project_id": "hj-premium-market",
+    "storage_bucket": "hj-premium-market.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:436556219491:android:5487e32fa672268a582456",
+        "android_client_info": {
+          "package_name": "com.hj.premiummarket"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDAWJ6K_7hCXyEJHauNxvuKVQ83Mmc1krI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
