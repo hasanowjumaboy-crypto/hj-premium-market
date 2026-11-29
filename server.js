@@ -1,6 +1,6 @@
 import express from 'express';
 import webpush from 'web-push';
-import admin from 'firebase-admin';
+import firebaseAdmin from 'firebase-admin';
 import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from '@simplewebauthn/server';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -215,10 +215,10 @@ if (FIREBASE_SERVICE_ACCOUNT_JSON) {
     if (!serviceAccount.project_id || !serviceAccount.client_email || !serviceAccount.private_key) {
       throw new Error('Firebase service account JSON is incomplete');
     }
-    const firebaseApp = admin.apps.length
-      ? admin.app()
-      : admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
-    firebaseMessaging = admin.messaging(firebaseApp);
+    const firebaseApp = firebaseAdmin.apps.length
+      ? firebaseAdmin.app()
+      : firebaseAdmin.initializeApp({ credential: firebaseAdmin.credential.cert(serviceAccount) });
+    firebaseMessaging = firebaseAdmin.messaging(firebaseApp);
     console.log('Firebase Admin Messaging initialized for project:', serviceAccount.project_id);
   } catch (error) {
     console.error('Firebase Admin initialization failed:', error.message);
