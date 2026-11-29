@@ -272,7 +272,7 @@ async function sendPushToSubscriptions(subscriptions, payload) {
       sent++;
     } catch (error) {
       failed++;
-      if ([404, 410].includes(Number(error.statusCode))) db.pushSubscriptions = db.pushSubscriptions.filter(item => item.endpoint !== record.endpoint);
+      if ([404, 410].includes(Number(error.statusCode))) { const index = subscriptions.findIndex(item => item.endpoint === record.endpoint); if (index >= 0) subscriptions.splice(index, 1); }
       else console.warn('Web Push delivery failed:', Number(error.statusCode) || 'unknown');
     }
   }
@@ -1730,6 +1730,13 @@ admin.get('/products', (req, res) => {
 
 admin.get('/categories', (req, res) => {
   res.json(db.categories);
+});
+
+admin.get('/counts', (req, res) => {
+  const newOrders = db.orders.filter(order => !order.hiddenForAdmin && order.status === 'Новый').length;
+  const unreadMessages = db.messages.filter(chat => !chat.hiddenForAdmin).reduce((total, chat) => total + (chat.messages || []).filter(message => message.sender === 'customer' && !message.readByAdmin && !message.deletedForEveryone && !(message.hiddenFor || []).includes('admin')).length, 0);
+  res.set('Cache-Control', 'no-store');
+  res.json({ orders: newOrders, messages: unreadMessages, updatedAt: new Date().toISOString() });
 });
 
 admin.get('/orders', (req, res) => res.json([...db.orders].filter(order => !order.hiddenForAdmin).reverse()));
