@@ -14,7 +14,7 @@ import android.widget.ProgressBar;
 import android.graphics.Color;
 
 public class MainActivity extends Activity {
-    private static final String ADMIN_URL = "https://hj-premium-market-production.up.railway.app/admin-app/?view=home";
+    private static final String ADMIN_URL = "https://hj-premium-market-production.up.railway.app/admin";
     private WebView web;
     private ProgressBar progress;
 
