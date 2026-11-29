@@ -946,13 +946,13 @@ app.delete('/api/fcm/register', identifyCustomer, (req, res) => {
   res.json({ ok: true });
 });
 app.get('/api/notifications/unread', identifyCustomer, (req, res) => {
-  const unreadNews = db.newsNotifications.filter(item => item.type === 'news' && !item.readBy?.[req.uid]).length;
+  const unreadNews = db.newsNotifications.filter(item => !item.readBy?.[req.uid]).length;
   const chat = db.messages.find(item => item.uid === req.uid);
   const unreadChat = (chat?.messages || []).filter(item => item.sender === 'admin' && !item.readByCustomer && !item.deletedForEveryone && !(item.hiddenFor || []).includes('customer')).length;
   res.json({ unreadNews, unreadChat, total: unreadNews + unreadChat });
 });
 app.get('/api/notifications', identifyCustomer, (req, res) => {
-  const items = db.newsNotifications.filter(item => item.type === 'news').slice(0, 100).map(item => ({ ...item, read: Boolean(item.readBy?.[req.uid]) }));
+  const items = db.newsNotifications.slice(0, 100).map(item => ({ ...item, read: Boolean(item.readBy?.[req.uid]) }));
   res.json({ notifications: items, unread: items.filter(item => !item.read).length });
 });
 app.post('/api/notifications/:id/read', identifyCustomer, (req, res) => {
