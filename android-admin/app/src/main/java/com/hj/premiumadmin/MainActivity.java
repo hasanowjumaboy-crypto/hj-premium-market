@@ -20,7 +20,8 @@ import android.graphics.Color;
 public class MainActivity extends Activity {
     public class AdminNativeBridge {
         @JavascriptInterface public String getBootMarker() {
-            return String.valueOf(System.currentTimeMillis() - SystemClock.elapsedRealtime());
+            long bootTime = System.currentTimeMillis() - SystemClock.elapsedRealtime();
+            return String.valueOf((bootTime / 60000L) * 60000L);
         }
     }
     private static final String ADMIN_URL = "https://hj-premium-market-production.up.railway.app/admin";
