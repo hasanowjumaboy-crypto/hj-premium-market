@@ -110,6 +110,61 @@ body:has(.product-detail-page){padding-bottom:158px}
 (()=>{'use strict';
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
 const state={config:{currency:'TJS'},products:[],homeOrder:[],categories:[],cart:{},selected:new Set(),selectedSizes:{},view:'home',category:'all',search:'',saleIndex:0,saleSlide:0,saleSwipeAt:0,profile:null,profileEditing:false,orders:[],reviews:[],refreshingHome:false,adminToken:sessionStorage.getItem('hj_admin_token')||'',adminTab:'stats',adminData:{},profileChatOpen:false,customerChatOrderContext:null,adminChatUid:'',aiMessages:[],unreadChat:0,unreadNews:0};
+let hjLastPageKey=null,hjRestoringPage=false,hjExitTapAt=0,hjRootHistoryReady=false;
+function hjPageSnapshot(){return {view:state.view,category:state.category,detailProductId:state.detailProductId||'',previousProductView:state.previousProductView||'home',profileEditing:!!state.profileEditing,profileChatOpen:!!state.profileChatOpen,customerChatOrderContext:state.customerChatOrderContext||null,search:state.search||''}}
+function hjPageKey(p=hjPageSnapshot()){return JSON.stringify(p)}
+function hjTrackPage(){
+ if(location.pathname==='/admin'||hjRestoringPage)return;
+ const page=hjPageSnapshot(),key=hjPageKey(page);
+ if(!hjRootHistoryReady){history.pushState({hjShopRoot:true,hjShopPage:page},'',location.href);hjRootHistoryReady=true;hjLastPageKey=key;return}
+ if(key===hjLastPageKey)return;
+ history.pushState({hjShopPage:page},'',location.href);hjLastPageKey=key;hjExitTapAt=0;
+}
+async function hjRefreshRestoredPage(){
+ try{
+  await loadData();
+  if(state.view==='cart'||state.view==='checkout'){
+   const data=await api('/api/cart',{cache:'no-store'},'customer');state.cart=data.items||{};state.selected=new Set(data.selected||Object.keys(state.cart));state.selectedSizes=data.sizes||{};
+  }
+  if(state.view==='profile'){
+   try{const data=await api('/api/profile',{cache:'no-store'},'customer');state.profile=data.profile||data}catch{}
+  }
+ }catch(error){console.warn('Page refresh after Back:',error)}
+ render();
+ if(state.view==='profile'&&!state.profileChatOpen)loadMyOrders();
+ if(state.view==='profile'&&state.profileChatOpen)loadCustomerChat();
+ updateCustomerBadges();
+}
+window.addEventListener('popstate',event=>{
+ if(location.pathname==='/admin'||document.getElementById('hjNewsCenter'))return;
+ const target=event.state?.hjShopPage||event.state?.hjShopRoot&&event.state.hjShopPage;
+ if(target){
+  hjRestoringPage=true;
+  Object.assign(state,target);
+  hjLastPageKey=hjPageKey(target);
+  hjRefreshRestoredPage().finally(()=>{hjRestoringPage=false});
+  return;
+ }
+ // At the shop's home screen require a second Back press before asking the host to close.
+ if(state.view==='home'){
+  const now=Date.now();
+  if(now-hjExitTapAt<2200){
+   hjExitTapAt=0;
+   const tg=window.Telegram?.WebApp;
+   if(tg&&typeof tg.close==='function'){tg.close();return}
+   if(window.HJAndroid&&typeof window.HJAndroid.closeApp==='function'){window.HJAndroid.closeApp();return}
+   toast('Чтобы закрыть магазин, используйте кнопку выхода Android');
+  }else{hjExitTapAt=now;toast('Нажмите «Назад» ещё раз, чтобы выйти из магазина')}
+  history.pushState({hjShopRoot:true,hjShopPage:hjPageSnapshot()},'',location.href);
+  hjRootHistoryReady=true;hjLastPageKey=hjPageKey();
+  return;
+ }
+ // Recover a root entry if the embedded browser discarded its history state.
+ hjRestoringPage=true;state.view='home';state.category='all';state.search='';state.profileEditing=false;state.profileChatOpen=false;hjLastPageKey=hjPageKey();
+ history.pushState({hjShopRoot:true,hjShopPage:hjPageSnapshot()},'',location.href);
+ hjRefreshRestoredPage().finally(()=>{hjRestoringPage=false});
+});
+
 function deviceId(){let v=localStorage.getItem('hj_device_id');if(!/^[a-f0-9]{32}$/.test(v||'')){const a=new Uint8Array(16);crypto.getRandomValues(a);v=Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem('hj_device_id',v)}return v}
 const telegram=()=>window.Telegram?.WebApp?.initData||'';
 function referralCode(){let saved=localStorage.getItem('hj_referral_code')||'';const incoming=new URLSearchParams(location.search).get('ref')||'';if(!saved&&/^[A-Za-z0-9]{8,20}$/.test(incoming)){saved=incoming.toUpperCase();localStorage.setItem('hj_referral_code',saved)}return saved}
@@ -286,6 +341,7 @@ function profileView(){
  </section>`;
 }
 function render(){
+ hjTrackPage();
  const root=$('#root');if(location.pathname==='/admin'){renderAdmin(true);return}
  document.body.dataset.shopView=state.view;
  let content=state.view==='cart'?cartView():state.view==='checkout'?checkoutView():state.view==='profile'?profileView():state.view==='catalog'?catalogView():state.view==='category'?categoryView():state.view==='sale'?saleView():state.view==='product'?productDetailView():state.view==='specs'?productSpecsView():homeView();
