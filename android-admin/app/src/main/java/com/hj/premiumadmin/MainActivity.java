@@ -39,6 +39,8 @@ public class MainActivity extends FragmentActivity {
     private static final String ADMIN_URL = "https://hj-premium-market-production.up.railway.app/admin";
     private static final String PREFS = "hj_admin_push";
     private static final String SOUND_KEY = "notification_sound_uri";
+    private static final String AUTH_PREFS = "hj_admin_auth";
+    private static final String AUTH_LOGGED_IN = "admin_logged_in";
     private boolean needsAuthentication = true;
     private boolean authInProgress = false;
     private boolean initialUrlLoaded = false;
@@ -58,6 +60,14 @@ public class MainActivity extends FragmentActivity {
             return getSharedPreferences(PREFS, MODE_PRIVATE).getString("fcm_token", "");
         }
         @JavascriptInterface public void requestFcmToken() { fetchFcmToken(); }
+        @JavascriptInterface public void onAdminLogin() {
+            getSharedPreferences(AUTH_PREFS, MODE_PRIVATE).edit().putBoolean(AUTH_LOGGED_IN, true).apply();
+            needsAuthentication = false;
+        }
+        @JavascriptInterface public void onAdminLogout() {
+            getSharedPreferences(AUTH_PREFS, MODE_PRIVATE).edit().putBoolean(AUTH_LOGGED_IN, false).apply();
+            needsAuthentication = true;
+        }
         @JavascriptInterface public void openNotificationSoundSettings() {
             runOnUiThread(() -> openSoundPicker());
         }
@@ -68,6 +78,7 @@ public class MainActivity extends FragmentActivity {
         getWindow().setStatusBarColor(Color.rgb(16,24,39));
         getWindow().setNavigationBarColor(Color.rgb(16,24,39));
         requestNotificationPermission();
+        needsAuthentication = !getSharedPreferences(AUTH_PREFS, MODE_PRIVATE).getBoolean(AUTH_LOGGED_IN, false);
         createNotificationChannel();
         FrameLayout root = new FrameLayout(this);
         web = new WebView(this);
@@ -101,7 +112,7 @@ public class MainActivity extends FragmentActivity {
         settings.setDisplayZoomControls(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
-        settings.setUserAgentString(settings.getUserAgentString() + " HJAdminAndroid/1.2.3");
+        settings.setUserAgentString(settings.getUserAgentString() + " HJAdminAndroid/1.2.4");
         web.setBackgroundColor(Color.rgb(244,245,248));
         web.addJavascriptInterface(new AdminNativeBridge(), "HJAdminNative");
         web.setWebChromeClient(new WebChromeClient() {
@@ -133,7 +144,12 @@ public class MainActivity extends FragmentActivity {
 
     @Override protected void onStart() {
         super.onStart();
-        if (web != null && needsAuthentication && !authInProgress) showEntryChoice();
+        if (web == null || authInProgress) return;
+        if (needsAuthentication) showEntryChoice();
+        else if (!initialUrlLoaded) {
+            initialUrlLoaded = true;
+            web.loadUrl(resolveNotificationUrl(getIntent()));
+        }
     }
 
     private void showEntryChoice() {
@@ -155,7 +171,6 @@ public class MainActivity extends FragmentActivity {
 
     @Override protected void onStop() {
         super.onStop();
-        needsAuthentication = true;
     }
 
     private void authenticateAdmin() {
@@ -184,6 +199,7 @@ public class MainActivity extends FragmentActivity {
             @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
                 authInProgress = false;
                 needsAuthentication = false;
+                getSharedPreferences(AUTH_PREFS, MODE_PRIVATE).edit().putBoolean(AUTH_LOGGED_IN, true).apply();
                 if (!initialUrlLoaded && web != null) {
                     initialUrlLoaded = true;
                     web.loadUrl(resolveNotificationUrl(getIntent()));
