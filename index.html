@@ -196,6 +196,7 @@ async function requestNativeFcmToken(){
 }
 async function openNotifications(){
  try{
+  if(document.getElementById('hjNewsCenter'))return;
   const data=await api('/api/notifications',{cache:'no-store'},'customer');
   const items=Array.isArray(data?.notifications)?data.notifications:[];
   const unread=items.filter(item=>!item.read);
@@ -209,14 +210,23 @@ async function openNotifications(){
    {type:'top',title:'Важное',desc:'Важные сообщения магазина',icon:'🔔',color:'#e49a24'},
    {type:'sale',title:'Скидки',desc:'Акции и специальные предложения',icon:'🏷️',color:'#e54858'}
   ];
-  const modal=document.createElement('div');modal.className='modalback';modal.id='hjNewsCenter';modal.style.alignItems='flex-start';modal.style.padding='0';
-  modal.innerHTML='<div class="modal" style="width:100%;max-width:620px;margin:0 auto;height:auto;max-height:100vh;border-radius:0 0 16px 16px;overflow:auto"><div class="modalhead"><h3>🔔 Уведомления магазина</h3><button class="close" type="button">×</button></div><div id="hjNewsItems" style="padding:0 16px 18px"></div></div>';
-  const host=modal.querySelector('#hjNewsItems');
-  const close=()=>{modal.remove();updateCustomerBadges()};
+  const modal=document.createElement('div');modal.className='modalback';modal.id='hjNewsCenter';
+  modal.style.cssText='position:fixed;inset:0;z-index:100;display:flex;align-items:stretch;justify-content:stretch;padding:0;background:#f5f6fa;overscroll-behavior:contain';
+  modal.innerHTML='<div class="modal" style="width:100%;max-width:760px;margin:0 auto;height:100dvh;max-height:100dvh;border-radius:0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain"><div class="modalhead"><h3>🔔 Уведомления магазина</h3><button class="close" type="button" aria-label="Назад">×</button></div><div id="hjNewsItems" style="padding:0 0 18px"></div></div>';
+  const panel=modal.querySelector('.modal'),host=modal.querySelector('#hjNewsItems'),closeButton=modal.querySelector('.close');
+  const stack=[{kind:'home'}];let closing=false;
   const dateLabel=value=>{const date=new Date(value);if(!value||Number.isNaN(date.getTime()))return '';const now=new Date(),today=new Date(now.getFullYear(),now.getMonth(),now.getDate()),day=new Date(date.getFullYear(),date.getMonth(),date.getDate()),diff=Math.round((today-day)/86400000);return (diff===0?'Сегодня':diff===1?'Вчера':date.toLocaleDateString('ru-RU'))+' · '+date.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})};
   const row=item=>'<button type="button" data-news-open="'+esc(item.id)+'" style="display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #e5e7eb;border-radius:0;background:transparent;padding:14px 2px;margin:0;color:#171923"><div style="font-size:11px;color:#9298a3;margin-bottom:6px">'+dateLabel(item.createdAt)+'</div><b>'+esc(item.title)+'</b><div style="font-size:13px;color:#626a77;margin-top:5px;line-height:1.45;white-space:pre-wrap">'+esc(item.body||'')+'</div>'+(item.image?'<div style="margin-top:10px">'+img(item.image,item.title)+'</div>':'')+'</button>';
-  function showCategory(type){
-   const cat=categories.find(c=>c.type===type);if(!cat)return;
+  const removeModal=()=>{if(!modal.isConnected)return;closing=true;window.removeEventListener('popstate',onPopState);modal.remove();updateCustomerBadges()};
+  const onPopState=()=>{if(!modal.isConnected)return;if(stack.length>1){stack.pop();renderPage();return}removeModal()};
+  const navigate=page=>{stack.push(page);history.pushState({hjNewsCenter:true,depth:stack.length},'',location.href);renderPage()};
+  const goBack=()=>{if(!modal.isConnected)return;if(history.state?.hjNewsCenter){history.back();return}if(stack.length>1){stack.pop();renderPage()}else removeModal()};
+  function renderHome(){
+   host.innerHTML='<div style="display:flex;flex-direction:column;gap:0;width:100%;margin:4px 0 0;padding:0">'+categories.map(cat=>'<button type="button" data-news-category="'+cat.type+'" style="width:100%;min-height:76px;box-sizing:border-box;border:0;border-bottom:1px solid #e5e7eb;border-radius:0;background:transparent;padding:12px 2px;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:14px;text-align:left;box-shadow:none"><span style="flex:0 0 34px;width:34px;height:34px;display:flex;align-items:center;justify-content:center;color:'+cat.color+';font-size:27px">'+cat.icon+'</span><span style="display:flex;flex-direction:column;align-items:flex-start;gap:4px"><b style="font-size:15px;color:#171923">'+cat.title+'</b><span style="font-size:12px;line-height:1.35;color:#8a909b">'+cat.desc+'</span></span><span style="margin-left:auto;color:#a0a5ae;font-size:22px">›</span></button>').join('')+'</div>';
+   host.querySelectorAll('[data-news-category]').forEach(button=>button.onclick=()=>navigate({kind:'category',type:button.dataset.newsCategory}));
+  }
+  function renderCategory(type){
+   const cat=categories.find(c=>c.type===type);if(!cat){goBack();return}
    const group=items.filter(item=>(['product','top','sale'].includes(item.type)?item.type:'news')===type);
    const content=group.map(item=>{
     const attached=Array.isArray(item.products)?item.products:[];
@@ -226,16 +236,29 @@ async function openNotifications(){
     return row(item);
    }).join('');
    host.innerHTML='<div style="display:flex;align-items:center;gap:10px;margin:4px 0 14px"><button type="button" id="hjNewsBack" style="border:0;border-radius:10px;background:#f0f2f6;padding:9px 13px;font-size:18px">‹</button><div><b style="font-size:17px">'+cat.title+'</b><div style="font-size:12px;color:#9298a3">'+group.length+' '+(group.length===1?'уведомление':'уведомлений')+'</div></div></div>'+(group.length?content:'<div style="text-align:center;padding:35px 12px;color:#9298a3">Пока нет уведомлений в этой категории</div>');
-   host.querySelector('#hjNewsBack').onclick=showHome;
-   host.querySelectorAll('[data-news-product]').forEach(b=>b.onclick=()=>{const id=b.dataset.newsProduct;close();state.detailProductId=String(id);state.previousProductView='home';state.view='product';render();window.scrollTo({top:0,behavior:'instant'})});
-   host.querySelectorAll('[data-news-open]').forEach(b=>b.onclick=()=>{const item=items.find(x=>String(x.id)===b.dataset.newsOpen);if(!item)return;close();if(item.type==='product'&&item.targetProductId){state.detailProductId=String(item.targetProductId);state.previousProductView='home';state.view='product';render();window.scrollTo({top:0,behavior:'instant'})}else showNewsArticle(item)});
+   host.querySelector('#hjNewsBack').onclick=goBack;
+   host.querySelectorAll('[data-news-product]').forEach(button=>button.onclick=()=>{const id=button.dataset.newsProduct;removeModal();state.detailProductId=String(id);state.previousProductView='home';state.view='product';render();window.scrollTo({top:0,behavior:'instant'})});
+   host.querySelectorAll('[data-news-open]').forEach(button=>button.onclick=()=>{const item=items.find(x=>String(x.id)===button.dataset.newsOpen);if(!item)return;if(item.type==='product'&&item.targetProductId){removeModal();state.detailProductId=String(item.targetProductId);state.previousProductView='home';state.view='product';render();window.scrollTo({top:0,behavior:'instant'});return}navigate({kind:'article',id:item.id})});
   }
-  function showHome(){
-   host.innerHTML='<div style="display:flex;flex-direction:column;gap:0;width:100%;margin:0;padding:0">'+categories.map((cat,index)=>'<button type="button" data-news-category="'+cat.type+'" style="width:100%;min-height:76px;box-sizing:border-box;border:0;border-bottom:1px solid #e5e7eb;border-radius:0;background:transparent;padding:12px 2px;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:14px;text-align:left;box-shadow:none"><span style="flex:0 0 34px;width:34px;height:34px;display:flex;align-items:center;justify-content:center;color:'+cat.color+';font-size:27px">'+cat.icon+'</span><span style="display:flex;flex-direction:column;align-items:flex-start;gap:4px"><b style="font-size:15px;color:#171923">'+cat.title+'</b><span style="font-size:12px;line-height:1.35;color:#8a909b">'+cat.desc+'</span></span><span style="margin-left:auto;color:#a0a5ae;font-size:22px">›</span></button>').join('')+'</div>';
-   host.querySelectorAll('[data-news-category]').forEach(b=>b.onclick=()=>showCategory(b.dataset.newsCategory));
+  function renderArticle(id){
+   const item=items.find(x=>String(x.id)===String(id));if(!item){goBack();return}
+   const date=dateLabel(item.createdAt);
+   host.innerHTML='<div style="display:flex;align-items:center;gap:10px;margin:4px 0 14px"><button type="button" id="hjNewsBack" style="border:0;border-radius:10px;background:#f0f2f6;padding:9px 13px;font-size:18px">‹</button><b style="font-size:17px">'+esc(item.title)+'</b></div><div style="font-size:11px;color:#9298a3;margin:10px 0">'+esc(date)+'</div>'+(item.image?'<div style="margin:10px 0">'+img(item.image,item.title)+'</div>':'')+'<p style="white-space:pre-wrap;line-height:1.6">'+esc(item.body||'')+'</p>';
+   host.querySelector('#hjNewsBack').onclick=goBack;
   }
-  document.body.appendChild(modal);modal.querySelector('.close').onclick=close;modal.onclick=e=>{if(e.target===modal)close()};
-  showHome();
+  function renderPage(){
+   const page=stack[stack.length-1];
+   closeButton.setAttribute('aria-label',stack.length>1?'Назад':'Закрыть уведомления');
+   closeButton.textContent='×';
+   if(page.kind==='home')renderHome();else if(page.kind==='category')renderCategory(page.type);else if(page.kind==='article')renderArticle(page.id);
+   panel.scrollTop=0;
+  }
+  document.body.appendChild(modal);
+  history.pushState({hjNewsCenter:true,depth:1},'',location.href);
+  window.addEventListener('popstate',onPopState);
+  closeButton.onclick=goBack;
+  modal.addEventListener('click',event=>{if(event.target===modal)event.preventDefault()});
+  renderPage();
   await updateCustomerBadges();
  }catch(e){toast('Не удалось загрузить уведомления: '+e.message)}
 }
