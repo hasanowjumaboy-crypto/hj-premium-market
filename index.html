@@ -90,6 +90,12 @@ body:has(.product-detail-page){padding-bottom:158px}
 @media(min-width:600px){.card-gallery{height:210px}.detail-gallery{height:50svh}}
 
 .photo-viewer-inner{width:100%;height:100%;display:flex;flex-direction:column;color:#fff;padding:12px}.photo-viewer-head{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px}.photo-viewer-head b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.photo-viewer-head button{width:40px;height:40px;border:0;background:transparent;color:#fff;font-size:30px}.photo-viewer-stage{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}.photo-viewer-stage img{max-width:100%;max-height:100%;object-fit:contain}.photo-viewer-dots{display:flex;justify-content:center;gap:7px;padding:12px}.photo-viewer-dots span{width:6px;height:6px;border-radius:50%;background:#ffffff70}.photo-viewer-dots span.active{background:#fff;width:8px;height:8px}
+
+/* Compact customer notification photos */
+.hj-news-media{display:block;width:100%;max-width:100%;max-height:300px;margin:10px 0;overflow:hidden;border-radius:12px;background:#f1f3f6;text-align:center}
+.hj-news-media img{display:block;width:100%;max-width:100%;height:auto;max-height:300px;object-fit:contain;margin:0 auto;border-radius:12px}
+.hj-news-description{font-size:14px!important;line-height:1.55!important;color:#4f5867!important;overflow-wrap:anywhere}
+.hj-news-unread{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:20px;background:#e53935;color:#fff;font-size:11px;font-weight:900;line-height:20px;margin-left:8px;flex:0 0 auto}
 </style>
 <style>
 .profile-app-actions{position:fixed;z-index:12;left:12px;right:12px;bottom:calc(78px + env(safe-area-inset-bottom));width:min(736px,calc(100% - 24px));margin:0 auto;padding:7px 9px;display:flex;flex-direction:column;gap:5px;background:#fff;border:1px solid #e8eaf0;border-radius:13px;box-shadow:0 4px 18px #17203318;touch-action:manipulation;overscroll-behavior:contain}
@@ -262,11 +268,8 @@ async function openNotifications(){
   if(document.getElementById('hjNewsCenter'))return;
   const data=await api('/api/notifications',{cache:'no-store'},'customer');
   const items=Array.isArray(data?.notifications)?data.notifications:[];
-  const unread=items.filter(item=>!item.read);
-  if(unread.length){
-   await Promise.all(unread.map(item=>api('/api/notifications/'+encodeURIComponent(item.id)+'/read',{method:'POST'},'customer').catch(()=>null)));
-   unread.forEach(item=>{item.read=true});
-  }
+  const unreadByType={...(data.unreadByType||{})};
+  state.unreadNotificationsByType=unreadByType;
   const categories=[
    {type:'news',title:'Новости магазина',desc:'Объявления и новости магазина',icon:'📢',color:'#3978e8'},
    {type:'product',title:'Новые товары',desc:'Поступления и новые товары',icon:'📦',color:'#8b5cf6'},
@@ -279,14 +282,14 @@ async function openNotifications(){
   const panel=modal.querySelector('.modal'),host=modal.querySelector('#hjNewsItems'),closeButton=modal.querySelector('.close');
   const stack=[{kind:'home'}];let closing=false;
   const dateLabel=value=>{const date=new Date(value);if(!value||Number.isNaN(date.getTime()))return '';const now=new Date(),today=new Date(now.getFullYear(),now.getMonth(),now.getDate()),day=new Date(date.getFullYear(),date.getMonth(),date.getDate()),diff=Math.round((today-day)/86400000);return (diff===0?'Сегодня':diff===1?'Вчера':date.toLocaleDateString('ru-RU'))+' · '+date.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})};
-  const row=item=>'<button type="button" data-news-open="'+esc(item.id)+'" style="display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #e5e7eb;border-radius:0;background:transparent;padding:14px 2px;margin:0;color:#171923"><div style="font-size:11px;color:#9298a3;margin-bottom:6px">'+dateLabel(item.createdAt)+'</div><b>'+esc(item.title)+'</b><div style="font-size:13px;color:#626a77;margin-top:5px;line-height:1.45;white-space:pre-wrap">'+esc(item.body||'')+'</div>'+(item.image?'<div style="margin-top:10px">'+img(item.image,item.title)+'</div>':'')+'</button>';
+  const row=item=>'<button type="button" data-news-open="'+esc(item.id)+'" style="display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #e5e7eb;border-radius:0;background:transparent;padding:14px 2px;margin:0;color:#171923"><div style="font-size:11px;color:#9298a3;margin-bottom:6px">'+dateLabel(item.createdAt)+'</div><b>'+esc(item.title)+'</b><div style="font-size:13px;color:#626a77;margin-top:5px;line-height:1.45;white-space:pre-wrap">'+esc(item.body||'')+'</div>'+(item.image?'<div class="hj-news-media">'+img(item.image,item.title)+'</div>':'')+'</button>';
   const removeModal=()=>{if(!modal.isConnected)return;closing=true;window.removeEventListener('popstate',onPopState);modal.remove();updateCustomerBadges()};
   const onPopState=()=>{if(!modal.isConnected)return;if(stack.length>1){stack.pop();renderPage();return}removeModal()};
   const navigate=page=>{stack.push(page);history.pushState({hjNewsCenter:true,depth:stack.length},'',location.href);renderPage()};
   const goBack=()=>{if(!modal.isConnected)return;if(history.state?.hjNewsCenter){history.back();return}if(stack.length>1){stack.pop();renderPage()}else removeModal()};
   function renderHome(){
    host.innerHTML='<div style="display:flex;flex-direction:column;gap:0;width:100%;margin:4px 0 0;padding:0">'+categories.map(cat=>'<button type="button" data-news-category="'+cat.type+'" style="width:100%;min-height:76px;box-sizing:border-box;border:0;border-bottom:1px solid #e5e7eb;border-radius:0;background:transparent;padding:12px 2px;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:14px;text-align:left;box-shadow:none"><span style="flex:0 0 34px;width:34px;height:34px;display:flex;align-items:center;justify-content:center;color:'+cat.color+';font-size:27px">'+cat.icon+'</span><span style="display:flex;flex-direction:column;align-items:flex-start;gap:4px"><b style="font-size:15px;color:#171923">'+cat.title+'</b><span style="font-size:12px;line-height:1.35;color:#8a909b">'+cat.desc+'</span></span><span style="margin-left:auto;color:#a0a5ae;font-size:22px">›</span></button>').join('')+'</div>';
-   host.querySelectorAll('[data-news-category]').forEach(button=>button.onclick=()=>navigate({kind:'category',type:button.dataset.newsCategory}));
+   host.querySelectorAll('[data-news-category]').forEach(button=>button.onclick=async()=>{const type=button.dataset.newsCategory;try{await api('/api/notifications/read-category',{method:'POST',body:JSON.stringify({type})},'customer');items.filter(item=>(['product','top','sale'].includes(item.type)?item.type:'news')===type).forEach(item=>{item.read=true});unreadByType[type]=0;state.unreadNotificationsByType={...unreadByType};await updateCustomerBadges()}catch(e){toast('Не удалось отметить уведомления прочитанными: '+e.message)}navigate({kind:'category',type})});
   }
   function renderCategory(type){
    const cat=categories.find(c=>c.type===type);if(!cat){goBack();return}
@@ -294,7 +297,7 @@ async function openNotifications(){
    const content=group.map(item=>{
     const attached=Array.isArray(item.products)?item.products:[];
     if(attached.length){
-     return '<section style="padding:13px 0 16px;border-bottom:1px solid #e5e7eb"><div style="font-size:11px;color:#9298a3;margin-bottom:7px">'+dateLabel(item.createdAt)+'</div><b style="font-size:16px">'+esc(item.title)+'</b>'+(item.body?'<p style="font-size:13px;color:#626a77;line-height:1.45;margin:6px 0 10px;white-space:pre-wrap">'+esc(item.body)+'</p>':'')+attached.map(product=>'<button type="button" data-news-product="'+esc(product.id)+'" style="display:block;width:100%;text-align:left;padding:0;margin:12px 0 0;border:0;border-radius:0;background:transparent;color:#171923"><div style="width:100%;height:220px;overflow:hidden;border-radius:12px;background:#f4f5f7;display:flex;align-items:center;justify-content:center">'+(product.image?'<img src="'+esc(product.image)+'" alt="'+esc(product.name)+'" loading="lazy" style="width:100%;height:100%;object-fit:cover">':'<span>✦</span>')+'</div><div style="padding:10px 2px"><b style="font-size:15px">'+esc(product.name)+'</b><div style="display:flex;align-items:center;gap:8px;margin-top:6px"><b style="font-size:17px">'+money(product.price)+'</b>'+(product.regularPrice&&Number(product.regularPrice)>Number(product.price)?'<span style="font-size:12px;color:#9298a3;text-decoration:line-through">'+money(product.regularPrice)+'</span><span style="font-size:11px;color:#d43d4d;font-weight:700">-'+esc(product.discountPercent||Math.round((1-Number(product.price)/Number(product.regularPrice))*100))+'%</span>':'')+'</div><p style="font-size:13px;color:#626a77;line-height:1.45;margin:7px 0 0;white-space:pre-wrap">'+esc(product.notificationDescription||product.desc||'')+'</p><div style="font-size:12px;color:#3978e8;font-weight:700;margin-top:10px">Посмотреть товар →</div></div></button>').join('')+'</section>';
+     return '<section style="padding:13px 0 16px;border-bottom:1px solid #e5e7eb"><div style="font-size:11px;color:#9298a3;margin-bottom:7px">'+dateLabel(item.createdAt)+'</div><b style="font-size:16px">'+esc(item.title)+'</b>'+(item.body?'<p style="font-size:13px;color:#626a77;line-height:1.45;margin:6px 0 10px;white-space:pre-wrap">'+esc(item.body)+'</p>':'')+attached.map(product=>'<button type="button" data-news-product="'+esc(product.id)+'" style="display:block;width:100%;text-align:left;padding:0;margin:12px 0 0;border:0;border-radius:0;background:transparent;color:#171923"><div class="hj-news-media">'+(product.image?'<img src="'+esc(product.image)+'" alt="'+esc(product.name)+'" loading="lazy">':'<span>✦</span>')+'</div><div style="padding:10px 2px"><b style="font-size:15px">'+esc(product.name)+'</b><div style="display:flex;align-items:center;gap:8px;margin-top:6px"><b style="font-size:17px">'+money(product.price)+'</b>'+(product.regularPrice&&Number(product.regularPrice)>Number(product.price)?'<span style="font-size:12px;color:#9298a3;text-decoration:line-through">'+money(product.regularPrice)+'</span><span style="font-size:11px;color:#d43d4d;font-weight:700">-'+esc(product.discountPercent||Math.round((1-Number(product.price)/Number(product.regularPrice))*100))+'%</span>':'')+'</div><p class="hj-news-description" style="margin:7px 0 0;white-space:pre-wrap">'+esc(product.notificationDescription||product.desc||'')+'</p><div style="font-size:12px;color:#3978e8;font-weight:700;margin-top:10px">Посмотреть товар →</div></div></button>').join('')+'</section>';
     }
     return row(item);
    }).join('');
@@ -306,7 +309,7 @@ async function openNotifications(){
   function renderArticle(id){
    const item=items.find(x=>String(x.id)===String(id));if(!item){goBack();return}
    const date=dateLabel(item.createdAt);
-   host.innerHTML='<div style="display:flex;align-items:center;gap:10px;margin:4px 0 14px"><button type="button" id="hjNewsBack" style="border:0;border-radius:10px;background:#f0f2f6;padding:9px 13px;font-size:18px">‹</button><b style="font-size:17px">'+esc(item.title)+'</b></div><div style="font-size:11px;color:#9298a3;margin:10px 0">'+esc(date)+'</div>'+(item.image?'<div style="margin:10px 0">'+img(item.image,item.title)+'</div>':'')+'<p style="white-space:pre-wrap;line-height:1.6">'+esc(item.body||'')+'</p>';
+   host.innerHTML='<div style="display:flex;align-items:center;gap:10px;margin:4px 0 14px"><button type="button" id="hjNewsBack" style="border:0;border-radius:10px;background:#f0f2f6;padding:9px 13px;font-size:18px">‹</button><b style="font-size:17px">'+esc(item.title)+'</b></div><div style="font-size:11px;color:#9298a3;margin:10px 0">'+esc(date)+'</div>'+(item.image?'<div class="hj-news-media">'+img(item.image,item.title)+'</div>':'')+'<p class="hj-news-description" style="white-space:pre-wrap">'+esc(item.body||'')+'</p>';
    host.querySelector('#hjNewsBack').onclick=goBack;
   }
   function renderPage(){
