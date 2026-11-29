@@ -289,6 +289,33 @@ async function sendPushToUid(uid, payload) {
   const fcm = await sendFcmToTokens(db.fcmTokens.filter(item => item.uid === uid), payload);
   return { sent: web.sent + fcm.sent, failed: web.failed + fcm.failed };
 }
+
+function customerFacingOrderStatus(order) {
+  return order?.status === 'Продано' ? (order.customerStatus || 'Доставлен') : (order?.status || 'Новый');
+}
+async function sendOrderStatusPush(order, status) {
+  if (!order?.uid) return { sent: 0, failed: 0 };
+  const visibleStatus = status === 'Продано' ? (order.customerStatus || 'Доставлен') : status;
+  const messages = {
+    'Новый': ['ЗАКАЗ ОФОРМЛЕН!', 'Мы получили ваш заказ и скоро начнём его обработку.'],
+    'Подтверждён': ['ВАШ ЗАКАЗ ПОДТВЕРЖДЁН!', 'Магазин подтвердил заказ. Мы готовим его к сборке.'],
+    'Собирается': ['ВАШ ЗАКАЗ СОБИРАЕТСЯ!', 'Мы подбираем и проверяем товары для вашего заказа.'],
+    'Собран': ['ВАШ ЗАКАЗ СОБРАН!', 'Все товары подготовлены. Скоро заказ будет передан в доставку.'],
+    'Отправлен': ['ВАШ ЗАКАЗ ОТПРАВЛЕН!', 'Заказ передан в доставку. Следите за дальнейшим обновлением.'],
+    'В пути': ['ВАШ ЗАКАЗ В ПУТИ!', 'Заказ уже направляется к вам.'],
+    'Доставлен': ['ВАШ ЗАКАЗ ДОСТАВЛЕН!', 'Заказ отмечен как доставленный. Спасибо за покупку!'],
+    'Отменён': ['ВАШ ЗАКАЗ ОТМЕНЁН!', order.cancelReason ? 'Причина: ' + order.cancelReason : 'Если у вас есть вопросы, напишите продавцу.']
+  };
+  const message = messages[visibleStatus];
+  if (!message) return { sent: 0, failed: 0 };
+  return sendPushToUid(order.uid, {
+    title: message[0],
+    body: 'Заказ №' + order.id + '. ' + message[1],
+    url: '/?view=profile&open=orders',
+    tag: 'hj-order-' + order.id + '-' + visibleStatus
+  });
+}
+
 async function sendPushToAll(payload) {
   const web = await sendPushToSubscriptions(db.pushSubscriptions, payload);
   const fcm = await sendFcmToTokens(db.fcmTokens, payload);
@@ -1063,7 +1090,11 @@ app.get('/api/orders', identifyCustomer, (req, res) => {
       id: order.id,
       items: (order.items || []).map(item => ({ ...item, reviewed: db.reviews.some(review => review.uid === req.uid && review.productId === item.productId) })),
       total: order.total,
-      status: order.status === 'Продано' ? (order.customerStatus || 'Доставлен') : order.status,
+      status: customerFacingOrderStatus(order),
+      statusHistory: (Array.isArray(order.statusHistory) && order.statusHistory.length ? order.statusHistory : [
+        { status: 'Новый', at: order.date || '' },
+        ...(customerFacingOrderStatus(order) !== 'Новый' ? [{ status: customerFacingOrderStatus(order), at: order.updatedAt || '' }] : [])
+      ]).filter(entry => entry && entry.status !== 'Продано').map(entry => ({ status: entry.status, at: entry.at || '' })),
       cancelReason: order.cancelReason || '',
       cancelledBy: order.cancelledBy || '',
       cancelledAt: order.cancelledAt || '',
@@ -1093,12 +1124,17 @@ app.post('/api/orders/:id/cancel', identifyCustomer, (req, res) => {
     const product = db.products.find(product => product.id === item.productId);
     if (product) product.stock += item.qty;
   }
+  const changedAt = new Date().toISOString();
+  order.statusHistory = Array.isArray(order.statusHistory) ? order.statusHistory : [{ status: order.status || 'Новый', at: order.date || changedAt }];
+  order.statusHistory.push({ status: 'Отменён', at: changedAt });
   order.status = 'Отменён';
+  order.updatedAt = changedAt;
   order.cancelReason = cancelReason;
-  order.cancelledAt = new Date().toISOString();
+  order.cancelledAt = changedAt;
   order.cancelledBy = 'Покупатель';
   order.stockRestoredOnCancel = true;
   save();
+  sendOrderStatusPush(order, 'Отменён').catch(error => console.warn('Order status push failed:', error.message || error));
   res.json({ ok: true, order });
 });
 
@@ -1179,11 +1215,14 @@ app.post('/api/orders', identifyCustomer, async (req, res) => {
     items,
     total: Math.round(total * 100) / 100,
     status: 'Новый',
-    date: new Date().toISOString()
+    date: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    statusHistory: [{ status: 'Новый', at: new Date().toISOString() }]
   };
 
   db.orders.push(order);
   save();
+  await sendOrderStatusPush(order, 'Новый');
   await sendAdminPush({ title: '🛍 Новый заказ №' + order.id, body: (order.name || 'Покупатель') + ' · ' + order.items.map(i => i.name + ' × ' + i.qty).join(', ') + ' · ' + order.total, url: '/admin?tab=orders', tag: 'hj-admin-order-' + order.id });
   res.json({ id: order.id, total: order.total });
 });
@@ -1462,11 +1501,16 @@ function applyBotAction(action) {
       required.forEach(([product,qty])=>{product.stock-=qty;});
       order.stockRestoredOnCancel=false;
     }
-    if (order.status !== status) { const changedAt = new Date().toISOString(); order.statusHistory = Array.isArray(order.statusHistory) ? order.statusHistory : [{status: order.status || 'Новый', at: order.date || changedAt}]; order.statusHistory.push({status, at: changedAt}); if (status === 'Продано') { order.customerStatus = order.status === 'Продано' ? (order.customerStatus || 'Доставлен') : (order.status || 'Доставлен'); order.soldAt = changedAt; } else { order.customerStatus = ''; order.soldAt = ''; } }
+    const previousCustomerStatus = customerFacingOrderStatus(order);
+    let statusChanged = false;
+    if (order.status !== status) { const changedAt = new Date().toISOString(); statusChanged = true; order.statusHistory = Array.isArray(order.statusHistory) ? order.statusHistory : [{status: order.status || 'Новый', at: order.date || changedAt}]; order.statusHistory.push({status, at: changedAt}); order.updatedAt = changedAt; if (status === 'Продано') { order.customerStatus = order.status === 'Продано' ? (order.customerStatus || 'Доставлен') : (order.status || 'Доставлен'); order.soldAt = changedAt; } else { order.customerStatus = ''; order.soldAt = ''; } }
     order.status=status;
     if(willBeCancelled){order.cancelReason='Отменён владельцем';order.cancelledAt=order.cancelledAt||new Date().toISOString();order.cancelledBy='Администратор';}
     else {order.cancelReason='';order.cancelledAt='';order.cancelledBy='';}
     save();
+    if (statusChanged && customerFacingOrderStatus(order) !== previousCustomerStatus) {
+      await sendOrderStatusPush(order, status).catch(error => console.warn('Order status push failed:', error.message || error));
+    }
     return {ok:true,message:'Статус заказа изменён',order:{id:order.id,status:order.status,total:order.total}};
   }
   if (action.type === 'set_discount') {
@@ -1935,10 +1979,14 @@ admin.put('/orders/:id', (req, res) => {
     required.forEach(([product, qty]) => { product.stock -= qty; });
     order.stockRestoredOnCancel = false;
   }
+  const previousCustomerStatus = customerFacingOrderStatus(order);
+  let statusChanged = false;
   if (order.status !== status) {
+    statusChanged = true;
     const changedAt = new Date().toISOString();
     order.statusHistory = Array.isArray(order.statusHistory) ? order.statusHistory : [{status: order.status || 'Новый', at: order.date || changedAt}];
     order.statusHistory.push({status, at: changedAt});
+    order.updatedAt = changedAt;
     if (status === 'Продано') { order.customerStatus = order.status === 'Продано' ? (order.customerStatus || 'Доставлен') : (order.status || 'Доставлен'); order.soldAt = changedAt; }
     else { order.customerStatus = ''; order.soldAt = ''; }
   }
@@ -1953,6 +2001,9 @@ admin.put('/orders/:id', (req, res) => {
     order.cancelledBy = '';
   }
   save();
+  if (statusChanged && customerFacingOrderStatus(order) !== previousCustomerStatus) {
+    sendOrderStatusPush(order, status).catch(error => console.warn('Order status push failed:', error.message || error));
+  }
   res.json(order);
 });
 
