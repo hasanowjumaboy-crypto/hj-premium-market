@@ -30,6 +30,15 @@ import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.graphics.Color;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
 
 import com.google.firebase.messaging.FirebaseMessaging;
 import org.json.JSONObject;
@@ -41,6 +50,9 @@ public class MainActivity extends FragmentActivity {
     private static final String SOUND_KEY = "notification_sound_uri";
     private static final String AUTH_PREFS = "hj_admin_auth";
     private static final String AUTH_LOGGED_IN = "admin_logged_in";
+    private static final String TOKEN_ALIAS = "hj_admin_saved_token";
+    private static final String TOKEN_CIPHER = "admin_token_cipher";
+    private static final String TOKEN_IV = "admin_token_iv";
     private boolean needsAuthentication = true;
     private boolean authInProgress = false;
     private boolean initialUrlLoaded = false;
@@ -68,6 +80,9 @@ public class MainActivity extends FragmentActivity {
             getSharedPreferences(AUTH_PREFS, MODE_PRIVATE).edit().putBoolean(AUTH_LOGGED_IN, false).apply();
             needsAuthentication = true;
         }
+        @JavascriptInterface public void saveAdminToken(String token) { saveEncryptedAdminToken(token); }
+        @JavascriptInterface public String getSavedAdminToken() { return readEncryptedAdminToken(); }
+        @JavascriptInterface public void requestBiometricAuth() { runOnUiThread(() -> authenticateAdmin()); }
         @JavascriptInterface public void openNotificationSoundSettings() {
             runOnUiThread(() -> openSoundPicker());
         }
@@ -144,29 +159,9 @@ public class MainActivity extends FragmentActivity {
 
     @Override protected void onStart() {
         super.onStart();
-        if (web == null || authInProgress) return;
-        if (needsAuthentication) showEntryChoice();
-        else if (!initialUrlLoaded) {
-            initialUrlLoaded = true;
-            web.loadUrl(resolveNotificationUrl(getIntent()));
-        }
-    }
-
-    private void showEntryChoice() {
-        if (isFinishing() || authInProgress || !needsAuthentication) return;
-        new AlertDialog.Builder(this)
-                .setTitle("Вход в AJ Admin")
-                .setMessage("Выберите способ входа")
-                .setPositiveButton("По отпечатку", (d, w) -> authenticateAdmin())
-                .setNegativeButton("Пароль админки", (d, w) -> {
-                    needsAuthentication = false;
-                    if (web != null) {
-                        initialUrlLoaded = true;
-                        web.loadUrl(resolveNotificationUrl(getIntent()));
-                    }
-                })
-                .setCancelable(false)
-                .show();
+        if (web == null || initialUrlLoaded) return;
+        initialUrlLoaded = true;
+        web.loadUrl(resolveNotificationUrl(getIntent()));
     }
 
     @Override protected void onStop() {
@@ -178,19 +173,9 @@ public class MainActivity extends FragmentActivity {
         int authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG;
         int availability = BiometricManager.from(this).canAuthenticate(authenticators);
         if (availability != BiometricManager.BIOMETRIC_SUCCESS) {
-            String message = availability == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED
-                    ? "Отпечаток пальца не настроен. Вы можете войти по паролю админки."
-                    : "Вход по отпечатку сейчас недоступен. Вы можете войти по паролю админки.";
-            new AlertDialog.Builder(this).setTitle("Отпечаток недоступен").setMessage(message)
-                    .setPositiveButton("Пароль админки", (d, w) -> {
-                        needsAuthentication = false;
-                        if (web != null) {
-                            initialUrlLoaded = true;
-                            web.loadUrl(resolveNotificationUrl(getIntent()));
-                        }
-                    })
-                    .setNegativeButton("Назад", (d, w) -> showEntryChoice())
-                    .setCancelable(false).show();
+            notifyBiometricError(availability == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED
+                    ? "Отпечаток пальца не настроен на телефоне."
+                    : "Вход по отпечатку сейчас недоступен.");
             return;
         }
         authInProgress = true;
@@ -198,31 +183,17 @@ public class MainActivity extends FragmentActivity {
         BiometricPrompt prompt = new BiometricPrompt(this, executor, new BiometricPrompt.AuthenticationCallback() {
             @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
                 authInProgress = false;
-                needsAuthentication = false;
-                getSharedPreferences(AUTH_PREFS, MODE_PRIVATE).edit().putBoolean(AUTH_LOGGED_IN, true).apply();
-                if (!initialUrlLoaded && web != null) {
-                    initialUrlLoaded = true;
-                    web.loadUrl(resolveNotificationUrl(getIntent()));
+                String savedToken = readEncryptedAdminToken();
+                if (savedToken.isEmpty()) {
+                    notifyBiometricError("Сначала один раз войдите по паролю админки. После этого вход по отпечатку будет доступен.");
+                    return;
                 }
+                if (web != null) web.evaluateJavascript("window.hjAdminBiometricLogin && window.hjAdminBiometricLogin(" + JSONObject.quote(savedToken) + ");", null);
             }
             @Override public void onAuthenticationError(int errorCode, CharSequence errString) {
                 authInProgress = false;
-                if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON
-                        || errorCode == BiometricPrompt.ERROR_USER_CANCELED
-                        || errorCode == BiometricPrompt.ERROR_CANCELED) {
-                    showEntryChoice();
-                } else {
-                    new AlertDialog.Builder(MainActivity.this).setTitle("Вход по отпечатку не выполнен")
-                            .setMessage(errString == null ? "Попробуйте ещё раз или войдите по паролю админки." : errString.toString())
-                            .setPositiveButton("Повторить", (d, w) -> authenticateAdmin())
-                            .setNegativeButton("Пароль админки", (d, w) -> {
-                                needsAuthentication = false;
-                                if (web != null) {
-                                    initialUrlLoaded = true;
-                                    web.loadUrl(resolveNotificationUrl(getIntent()));
-                                }
-                            }).setCancelable(false).show();
-                }
+                if (errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON && errorCode != BiometricPrompt.ERROR_USER_CANCELED && errorCode != BiometricPrompt.ERROR_CANCELED)
+                    notifyBiometricError(errString == null ? "Не удалось проверить отпечаток. Попробуйте ещё раз." : errString.toString());
             }
             @Override public void onAuthenticationFailed() { }
         });
@@ -232,6 +203,44 @@ public class MainActivity extends FragmentActivity {
                 .setNegativeButtonText("Назад")
                 .setAllowedAuthenticators(authenticators).build();
         prompt.authenticate(info);
+    }
+
+    private void notifyBiometricError(String message) {
+        if (web != null) web.evaluateJavascript("window.hjAdminBiometricError && window.hjAdminBiometricError(" + JSONObject.quote(message) + ");", null);
+    }
+
+    private void saveEncryptedAdminToken(String token) {
+        if (token == null || token.trim().isEmpty()) return;
+        try {
+            KeyStore ks = KeyStore.getInstance("AndroidKeyStore"); ks.load(null);
+            SecretKey key;
+            if (ks.containsAlias(TOKEN_ALIAS)) key = (SecretKey) ks.getKey(TOKEN_ALIAS, null);
+            else {
+                KeyGenerator gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+                gen.init(new KeyGenParameterSpec.Builder(TOKEN_ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                        .setRandomizedEncryptionRequired(true).build());
+                key = gen.generateKey();
+            }
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding"); cipher.init(Cipher.ENCRYPT_MODE, key);
+            byte[] encrypted = cipher.doFinal(token.getBytes(StandardCharsets.UTF_8));
+            getSharedPreferences(AUTH_PREFS, MODE_PRIVATE).edit()
+                    .putString(TOKEN_CIPHER, Base64.encodeToString(encrypted, Base64.NO_WRAP))
+                    .putString(TOKEN_IV, Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP)).apply();
+        } catch (Exception ignored) { }
+    }
+
+    private String readEncryptedAdminToken() {
+        try {
+            android.content.SharedPreferences prefs = getSharedPreferences(AUTH_PREFS, MODE_PRIVATE);
+            String enc = prefs.getString(TOKEN_CIPHER, ""), iv = prefs.getString(TOKEN_IV, "");
+            if (enc.isEmpty() || iv.isEmpty()) return "";
+            KeyStore ks = KeyStore.getInstance("AndroidKeyStore"); ks.load(null);
+            SecretKey key = (SecretKey) ks.getKey(TOKEN_ALIAS, null); if (key == null) return "";
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)));
+            return new String(cipher.doFinal(Base64.decode(enc, Base64.NO_WRAP)), StandardCharsets.UTF_8);
+        } catch (Exception ignored) { return ""; }
     }
 
     private void openSoundPicker() {
@@ -301,7 +310,7 @@ public class MainActivity extends FragmentActivity {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (web != null && !needsAuthentication) web.loadUrl(resolveNotificationUrl(intent));
+        if (web != null) web.loadUrl(resolveNotificationUrl(intent));
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
