@@ -150,7 +150,7 @@ async function hjRefreshRestoredPage(){
 }
 window.addEventListener('popstate',event=>{
  if(location.pathname==='/admin'||document.getElementById('hjNewsCenter'))return;
- if(window.__hjCustomerOrderModal&&window.__hjCustomerOrderModal.isConnected){const orderModal=window.__hjCustomerOrderModal;window.__hjCustomerOrderModal=null;orderModal.remove();return;}
+ if(window.__hjCustomerOrderModal){const orderModal=window.__hjCustomerOrderModal;window.__hjCustomerOrderModal=null;if(orderModal.isConnected)orderModal.remove();return;}
  const target=event.state?.hjShopPage||event.state?.hjShopRoot&&event.state.hjShopPage;
  if(target){
   hjRestoringPage=true;
@@ -562,9 +562,9 @@ function openOrderDetails(order){
  document.body.append(modal);modal.querySelector('.close').onclick=closeOrderModal;modal.onclick=e=>{if(e.target===modal)closeOrderModal()};
  if(order.status==='Доставлен'){const h=Array.from(modal.querySelectorAll('h3')).find(x=>x.textContent==='Состав заказа');if(h){const box=document.createElement('div');box.style.cssText='display:grid;gap:8px;margin:10px 0';box.innerHTML=(order.items||[]).map(i=>'<button type="button" class="primary dark" data-review-ordered-product="'+esc(i.productId)+'" style="width:100%">'+(i.reviewed?'Изменить отзыв':'★ Оставить отзыв')+' · '+esc(i.name)+'</button>').join('');h.after(box)}}
  modal.querySelectorAll('[data-order-product]').forEach(button=>button.onclick=()=>openOrderedProduct(button.dataset.orderProduct));
- const contactOrder=$('#contactSellerOrder',modal);if(contactOrder)contactOrder.onclick=()=>{window.__hjCustomerOrderModal=null;modal.remove();history.back();openCustomerOrderChat(order)};
+ const contactOrder=$('#contactSellerOrder',modal);if(contactOrder)contactOrder.onclick=()=>{modal.remove();history.back();openCustomerOrderChat(order)};
  modal.querySelectorAll('[data-review-ordered-product]').forEach(button=>button.onclick=()=>{const item=(order.items||[]).find(x=>String(x.productId)===button.dataset.reviewOrderedProduct);if(item)openReviews(item.productId,order.id)});
- const cancel=$('#cancelMyOrder',modal);if(cancel)cancel.onclick=async()=>{if(!confirm('Отменить этот заказ?'))return;const reason=prompt('Укажите причину отмены заказа:','');if(reason===null)return;if(!reason.trim()){toast('Причина отмены обязательна');return}cancel.disabled=true;try{await api('/api/orders/'+encodeURIComponent(order.id)+'/cancel',{method:'POST',body:JSON.stringify({cancelReason:reason.trim()})},'customer');toast('Заказ отменён');window.__hjCustomerOrderModal=null;modal.remove();history.back();loadMyOrders()}catch(e){toast(e.message);cancel.disabled=false}};
+ const cancel=$('#cancelMyOrder',modal);if(cancel)cancel.onclick=async()=>{if(!confirm('Отменить этот заказ?'))return;const reason=prompt('Укажите причину отмены заказа:','');if(reason===null)return;if(!reason.trim()){toast('Причина отмены обязательна');return}cancel.disabled=true;try{await api('/api/orders/'+encodeURIComponent(order.id)+'/cancel',{method:'POST',body:JSON.stringify({cancelReason:reason.trim()})},'customer');toast('Заказ отменён');modal.remove();history.back();loadMyOrders()}catch(e){toast(e.message);cancel.disabled=false}};
 }
 async function checkout(){
  const items=Object.entries(state.cart).filter(([id,q])=>state.selected.has(String(id))&&Number(q)>0).map(([id,qty])=>({id:Number(id),qty:Number(qty),...(state.selectedSizes[id]?{size:state.selectedSizes[id]}:{})}));
