@@ -10,12 +10,6 @@ android {
         versionCode 1
         versionName '1.0.0'
     }
-    buildTypes {
-        release {
-            signingConfig signingConfigs.release
-            minifyEnabled false
-        }
-    }
     signingConfigs {
         release {
             storeFile rootProject.file("app/release-keystore.p12")
@@ -23,6 +17,12 @@ android {
             storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD') ?: ''
             keyAlias System.getenv('ANDROID_KEY_ALIAS') ?: 'hj-premium-market'
             keyPassword System.getenv('ANDROID_KEY_PASSWORD') ?: ''
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
         }
     }
 }
