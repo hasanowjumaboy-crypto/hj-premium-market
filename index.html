@@ -195,7 +195,7 @@ function showInstallAppOptions(){
  modal.innerHTML='<div style="width:100%;max-width:440px;background:#fff;color:#171d2b;border-radius:18px;padding:18px;box-shadow:0 8px 40px #0003"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px"><b style="font-size:16px">Установка приложений</b><button type="button" data-install-close style="border:0;background:transparent;font-size:24px;padding:0 5px">×</button></div><button type="button" data-install-now style="width:100%;padding:14px;border:0;border-radius:11px;background:#ed8a27;color:#fff;font-weight:800;font-size:14px;margin-bottom:9px">↓ Установить приложение</button><button type="button" data-install-share style="width:100%;padding:13px;border:1px solid #cdebd5;border-radius:11px;background:#eaf6ee;color:#16833b;font-weight:800;font-size:14px">↗ Поделиться приложением</button></div>';
  modal.addEventListener('click',e=>{
   if(e.target===modal||e.target.closest('[data-install-close]')){modal.remove();return}
-  if(e.target.closest('[data-install-now]')){modal.remove();if(isIOS)showIosInstallInstructions();else startApkDownload();return}
+  if(e.target.closest('[data-install-now]')){modal.remove();const iosDevice=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);if(iosDevice)showIosInstallInstructions();else if(window.hjStartApkDownload)window.hjStartApkDownload();return}
   if(e.target.closest('[data-install-share]')){modal.remove();showShopShareOptions(location.origin+'/install','Установи приложение HJ Premium Market','Поделиться приложением');return}
  });
  document.body.appendChild(modal);
@@ -208,6 +208,7 @@ function showIosInstallInstructions(){
  modal.addEventListener('click',e=>{if(e.target===modal||e.target.closest('[data-ios-install-close]'))modal.remove()});
  document.body.appendChild(modal);
 }
+window.hjShowIosInstallInstructions=showIosInstallInstructions;
 function img(src,alt=''){return src?`<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy">`:'<span>✦</span>'}
 function cartQty(id){return Number(state.cart[id]||0)}
 async function saveCart(){try{await api('/api/cart',{method:'PUT',body:JSON.stringify({items:state.cart,selected:[...state.selected],sizes:state.selectedSizes})},'customer')}catch(e){toast('Не удалось сохранить корзину: '+e.message)}}
@@ -1176,7 +1177,7 @@ start();
   const telegramApp=window.Telegram&&window.Telegram.WebApp;
   const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   function startApkDownload(){
-    if(isIOS){showIosInstallInstructions();return;}
+    if(isIOS){if(window.hjShowIosInstallInstructions)window.hjShowIosInstallInstructions();return;}
     if(hint)hint.textContent='Открываем загрузку HJ PREMIUM MARKET. После скачивания откройте APK и подтвердите установку Android.';
     const url=APK_URL+'?v=2.0.0&download=1';
     // Telegram Mini App should hand the file URL to the external browser.
@@ -1196,6 +1197,7 @@ start();
     setTimeout(()=>{ if(document.visibilityState==='visible') window.location.href=url; },700);
   }
 
+  window.hjStartApkDownload=startApkDownload;
   function syncInstallVisibility(){
     if(banner)banner.hidden=true;
     const profileButton=document.getElementById('installShopApp');
