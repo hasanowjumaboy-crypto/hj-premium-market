@@ -10,8 +10,8 @@ android {
         applicationId 'com.hj.premiumadmin'
         minSdk 23
         targetSdk 35
-        versionCode 4
-        versionName '1.2.1'
+        versionCode 5
+        versionName '1.2.2'
     }
     signingConfigs {
         release {
@@ -34,4 +34,5 @@ dependencies {
     implementation platform('com.google.firebase:firebase-bom:33.7.0')
     implementation 'com.google.firebase:firebase-messaging'
     implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.biometric:biometric:1.1.0'
 }
