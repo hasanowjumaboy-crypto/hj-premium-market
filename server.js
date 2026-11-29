@@ -62,6 +62,7 @@ if (!Array.isArray(db.messages)) db.messages = [];
 if (!Array.isArray(db.newsNotifications)) db.newsNotifications = [];
 if (!Array.isArray(db.pushSubscriptions)) db.pushSubscriptions = [];
 if (!Array.isArray(db.fcmTokens)) db.fcmTokens = [];
+if (!Array.isArray(db.adminPushSubscriptions)) db.adminPushSubscriptions = [];
 if (!db.carts || typeof db.carts !== 'object' || Array.isArray(db.carts)) db.carts = {};
 if (!Array.isArray(db.botPending)) db.botPending = [];
 
@@ -287,6 +288,10 @@ async function sendPushToAll(payload) {
   const web = await sendPushToSubscriptions(db.pushSubscriptions, payload);
   const fcm = await sendFcmToTokens(db.fcmTokens, payload);
   return { sent: web.sent + fcm.sent, failed: web.failed + fcm.failed };
+}
+
+async function sendAdminPush(payload) {
+  return sendPushToSubscriptions(db.adminPushSubscriptions, payload);
 }
 async function createNewsNotification(input) {
   const selectedIds = Array.isArray(input.products) ? input.products.map(item => String(item.productId || item.id || '')).filter(Boolean) : [];
@@ -1001,7 +1006,7 @@ app.get('/api/chat', identifyChatCustomer, (req, res) => {
 app.post('/api/chat/order-context', identifyCustomer, (req,res)=>{const order=db.orders.find(o=>String(o.id)===String(req.body?.orderId)&&o.uid===req.uid);if(!order)return errorResponse(res,'Заказ не найден',404);let chat=db.messages.find(item=>item.uid===req.uid);if(!chat){chat={uid:req.uid,subject:'Заказ №'+order.id,createdAt:new Date().toISOString(),messages:[]};db.messages.push(chat);}chat.hiddenForAdmin=false;chat.messages=Array.isArray(chat.messages)?chat.messages:[];const products=(order.items||[]).map(i=>(i.name||'Товар')+' × '+Number(i.qty||1)+(i.size?' (размер '+i.size+')':'')).join('; ');const messageText='📦 Покупатель обратился по заказу №'+order.id+'.\nТовары: '+(products||'см. состав заказа')+'.';const message={id:nextId(),uid:req.uid,sender:'customer',text:messageText,image:'',date:new Date().toISOString(),readByAdmin:false,orderId:order.id,orderContextNotice:true};chat.messages.push(message);chat.lastMessage=message.date;chat.lastText=messageText;save();res.json({ok:true,orderId:order.id});});
 app.get('/api/chat/typing', identifyChatCustomer, (req,res)=>{const t=chatTyping.get(req.uid)||{};res.json({typing:Boolean(t.admin&&Date.now()-t.admin<2800)});});
 app.post('/api/chat/typing', identifyChatCustomer, (req,res)=>{const t=chatTyping.get(req.uid)||{};if(req.body?.typing===true)t.customer=Date.now();else delete t.customer;chatTyping.set(req.uid,t);res.json({ok:true});});
-app.post('/api/chat', identifyChatCustomer, (req, res) => {
+app.post('/api/chat', identifyChatCustomer, async (req, res) => {
   const body = req.body || {}; const messageText = text(body.text, 2000);
   let image = ''; if (body.image) image = saveImage(body.image);
   if (!messageText && !image) return errorResponse(res, 'Напишите сообщение или прикрепите фото');
@@ -1009,7 +1014,9 @@ app.post('/api/chat', identifyChatCustomer, (req, res) => {
   if (!chat) { chat = { uid: req.uid, subject: text(body.subject, 80) || 'Общий вопрос', createdAt: new Date().toISOString(), messages: [] }; db.messages.push(chat); } chat.hiddenForAdmin=false;
   const message = { id: nextId(), uid: req.uid, sender: 'customer', text: messageText, image, date: new Date().toISOString(), readByAdmin: false };
   chat.messages = Array.isArray(chat.messages) ? chat.messages : []; chat.messages.push(message); chat.lastMessage = message.date; chat.lastText = messageText || 'Фото';
-  save(); res.json({ ok: true, message, subject: chat.subject });
+  save();
+  await sendAdminPush({ title: '💬 Новое сообщение покупателя', body: messageText || 'Покупатель отправил фото', url: '/admin-app/?view=messages', tag: 'hj-admin-chat-' + req.uid });
+  res.json({ ok: true, message, subject: chat.subject });
 });
 
 app.patch('/api/chat/:messageId',identifyChatCustomer,(req,res)=>{const chat=db.messages.find(x=>x.uid===req.uid),m=chat?.messages?.find(x=>String(x.id)===String(req.params.messageId));if(!m)return errorResponse(res,'Сообщение не найдено',404);if(m.sender!=='customer')return errorResponse(res,'Можно редактировать только своё сообщение',403);if(m.deletedForEveryone)return errorResponse(res,'Сообщение уже удалено');const value=text(req.body?.text,2000);if(!value&&!m.image)return errorResponse(res,'Сообщение не может быть пустым');m.text=value;m.editedAt=new Date().toISOString();save();res.json({ok:true,message:m});});
@@ -1070,7 +1077,7 @@ app.delete('/api/orders/:id', identifyCustomer, (req, res) => {
   res.json({ ok: true, id: order.id });
 });
 
-app.post('/api/orders', identifyCustomer, (req, res) => {
+app.post('/api/orders', identifyCustomer, async (req, res) => {
   const profile = db.profiles[req.uid] || {};
   if (!profile.phone || !profile.address) {
     return errorResponse(res, 'Укажите телефон и адрес доставки');
@@ -1143,6 +1150,7 @@ app.post('/api/orders', identifyCustomer, (req, res) => {
 
   db.orders.push(order);
   save();
+  await sendAdminPush({ title: '🛍 Новый заказ №' + order.id, body: (order.name || 'Покупатель') + ' · ' + order.items.map(i => i.name + ' × ' + i.qty).join(', ') + ' · ' + order.total, url: '/admin-app/?view=orders&filter=new', tag: 'hj-admin-order-' + order.id });
   res.json({ id: order.id, total: order.total });
 });
 
@@ -1612,6 +1620,23 @@ app.get('/api/bot/overview', requireBotApi, (req, res) => {
 const admin = express.Router();
 admin.use(requireAdmin);
 
+admin.get('/push/public-key', (req, res) => res.json({ publicKey: WEB_PUSH_PUBLIC_KEY || '' }));
+admin.post('/push/subscribe', (req, res) => {
+  const subscription = req.body?.subscription;
+  const endpoint = String(subscription?.endpoint || '');
+  if (!endpoint.startsWith('https://') || !subscription?.keys?.p256dh || !subscription?.keys?.auth) return errorResponse(res, 'Некорректная подписка на уведомления', 400);
+  db.adminPushSubscriptions = db.adminPushSubscriptions.filter(item => item.endpoint !== endpoint);
+  db.adminPushSubscriptions.push({ endpoint, subscription, updatedAt: new Date().toISOString() });
+  save();
+  res.json({ ok: true });
+});
+admin.delete('/push/subscribe', (req, res) => {
+  const endpoint = String(req.body?.endpoint || '');
+  db.adminPushSubscriptions = db.adminPushSubscriptions.filter(item => !endpoint || item.endpoint !== endpoint);
+  save();
+  res.json({ ok: true });
+});
+
 
 admin.get('/stats', (req, res) => {
   const activeOrders = db.orders.filter(order => order.status !== 'Отменён');
@@ -2071,6 +2096,8 @@ app.use('/downloads', express.static(path.join(__dirname, 'downloads'), { maxAge
 // PWA: manifest, service worker и иконка для установки магазина на устройство.
 const PWA_DIR = path.join(__dirname, 'pwa');
 app.use('/pwa', express.static(PWA_DIR, { maxAge: '1h', index: false }));
+const ADMIN_APP_DIR = path.join(__dirname, 'admin-app');
+app.use('/admin-app', express.static(ADMIN_APP_DIR, { maxAge: '1h', index: 'index.html' }));
 app.get('/sw.js', (req, res) => {
   res.set('Content-Type', 'application/javascript; charset=utf-8');
   res.set('Cache-Control', 'no-cache');
