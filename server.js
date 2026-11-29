@@ -63,6 +63,7 @@ if (!Array.isArray(db.newsNotifications)) db.newsNotifications = [];
 if (!Array.isArray(db.pushSubscriptions)) db.pushSubscriptions = [];
 if (!Array.isArray(db.fcmTokens)) db.fcmTokens = [];
 if (!Array.isArray(db.adminPushSubscriptions)) db.adminPushSubscriptions = [];
+if (!Array.isArray(db.adminFcmTokens)) db.adminFcmTokens = [];
 if (!db.carts || typeof db.carts !== 'object' || Array.isArray(db.carts)) db.carts = {};
 if (!Array.isArray(db.botPending)) db.botPending = [];
 
@@ -226,7 +227,7 @@ if (FIREBASE_SERVICE_ACCOUNT_JSON) {
   }
 }
 
-async function sendFcmToTokens(records, payload) {
+async function sendFcmToTokens(records, payload, tokenStore = db.fcmTokens) {
   if (!firebaseMessaging || !records.length) return { sent: 0, failed: 0 };
   let sent = 0, failed = 0;
   const invalid = new Set();
@@ -257,7 +258,7 @@ async function sendFcmToTokens(records, payload) {
     }
   }
   if (invalid.size) {
-    db.fcmTokens = db.fcmTokens.filter(item => !invalid.has(item.token));
+    for (let i = tokenStore.length - 1; i >= 0; i--) if (invalid.has(tokenStore[i].token)) tokenStore.splice(i, 1);
     save();
   }
   return { sent, failed };
@@ -291,7 +292,9 @@ async function sendPushToAll(payload) {
 }
 
 async function sendAdminPush(payload) {
-  return sendPushToSubscriptions(db.adminPushSubscriptions, payload);
+  const web = await sendPushToSubscriptions(db.adminPushSubscriptions, payload);
+  const fcm = await sendFcmToTokens(db.adminFcmTokens, payload, db.adminFcmTokens);
+  return { sent: web.sent + fcm.sent, failed: web.failed + fcm.failed };
 }
 async function createNewsNotification(input) {
   const selectedIds = Array.isArray(input.products) ? input.products.map(item => String(item.productId || item.id || '')).filter(Boolean) : [];
@@ -1042,7 +1045,7 @@ app.post('/api/chat', identifyChatCustomer, async (req, res) => {
   const message = { id: nextId(), uid: req.uid, sender: 'customer', text: messageText, image, date: new Date().toISOString(), readByAdmin: false };
   chat.messages = Array.isArray(chat.messages) ? chat.messages : []; chat.messages.push(message); chat.lastMessage = message.date; chat.lastText = messageText || 'Фото';
   save();
-  await sendAdminPush({ title: '💬 Новое сообщение покупателя', body: messageText || 'Покупатель отправил фото', url: '/admin-app/?view=messages', tag: 'hj-admin-chat-' + req.uid });
+  await sendAdminPush({ title: '💬 Новое сообщение покупателя', body: messageText || 'Покупатель отправил фото', url: '/admin?tab=messages', tag: 'hj-admin-chat-' + req.uid });
   res.json({ ok: true, message, subject: chat.subject });
 });
 
@@ -1177,7 +1180,7 @@ app.post('/api/orders', identifyCustomer, async (req, res) => {
 
   db.orders.push(order);
   save();
-  await sendAdminPush({ title: '🛍 Новый заказ №' + order.id, body: (order.name || 'Покупатель') + ' · ' + order.items.map(i => i.name + ' × ' + i.qty).join(', ') + ' · ' + order.total, url: '/admin-app/?view=orders&filter=new', tag: 'hj-admin-order-' + order.id });
+  await sendAdminPush({ title: '🛍 Новый заказ №' + order.id, body: (order.name || 'Покупатель') + ' · ' + order.items.map(i => i.name + ' × ' + i.qty).join(', ') + ' · ' + order.total, url: '/admin?tab=orders', tag: 'hj-admin-order-' + order.id });
   res.json({ id: order.id, total: order.total });
 });
 
@@ -1648,6 +1651,20 @@ const admin = express.Router();
 admin.use(requireAdmin);
 
 admin.get('/push/public-key', (req, res) => res.json({ publicKey: WEB_PUSH_PUBLIC_KEY || '' }));
+admin.post('/push/fcm-token', (req, res) => {
+  const token = String(req.body?.token || '').trim();
+  if (token.length < 20 || token.length > 4096 || /\\s/.test(token)) return errorResponse(res, 'Некорректный Firebase-токен', 400);
+  db.adminFcmTokens = db.adminFcmTokens.filter(item => item.token !== token);
+  db.adminFcmTokens.push({ token, updatedAt: new Date().toISOString() });
+  save();
+  res.json({ ok: true });
+});
+admin.delete('/push/fcm-token', (req, res) => {
+  const token = String(req.body?.token || '').trim();
+  db.adminFcmTokens = db.adminFcmTokens.filter(item => token && item.token !== token);
+  save();
+  res.json({ ok: true });
+});
 admin.post('/push/subscribe', (req, res) => {
   const subscription = req.body?.subscription;
   const endpoint = String(subscription?.endpoint || '');
