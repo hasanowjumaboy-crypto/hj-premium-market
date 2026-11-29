@@ -41,6 +41,8 @@ public class MainActivity extends Activity {
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        // Always fetch the current admin panel from the server when AJ Admin starts.
+        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setUserAgentString(settings.getUserAgentString() + " HJAdminAndroid/1.0");
         web.setBackgroundColor(Color.rgb(244,245,248));
         web.setWebChromeClient(new WebChromeClient() {
@@ -55,8 +57,9 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        if (state != null) web.restoreState(state);
-        else web.loadUrl(ADMIN_URL);
+        // Do not restore an old WebView snapshot: load the latest deployed admin panel.
+        web.clearCache(false);
+        web.loadUrl(ADMIN_URL);
     }
 
     private int dp(int value) { return (int)(value * getResources().getDisplayMetrics().density + 0.5f); }
