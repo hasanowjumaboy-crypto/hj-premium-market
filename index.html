@@ -209,6 +209,7 @@ function showIosInstallInstructions(){
  document.body.appendChild(modal);
 }
 window.hjShowIosInstallInstructions=showIosInstallInstructions;
+window.hjShowInstallAppOptions=showInstallAppOptions;
 function img(src,alt=''){return src?`<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy">`:'<span>✦</span>'}
 function cartQty(id){return Number(state.cart[id]||0)}
 async function saveCart(){try{await api('/api/cart',{method:'PUT',body:JSON.stringify({items:state.cart,selected:[...state.selected],sizes:state.selectedSizes})},'customer')}catch(e){toast('Не удалось сохранить корзину: '+e.message)}}
@@ -1215,7 +1216,7 @@ start();
     if(!button)return;
     event.preventDefault();
     event.stopPropagation();
-    showInstallAppOptions();
+    if(window.hjShowInstallAppOptions)window.hjShowInstallAppOptions();else console.error('Install dialog is not available');
   });
   syncInstallVisibility();
   const observer=new MutationObserver(syncInstallVisibility);
