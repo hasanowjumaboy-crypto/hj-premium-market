@@ -203,15 +203,30 @@ async function openNotifications(){
    await Promise.all(unread.map(item=>api('/api/notifications/'+encodeURIComponent(item.id)+'/read',{method:'POST'},'customer').catch(()=>null)));
    unread.forEach(item=>{item.read=true});
   }
-  const typeNames={news:'Новости',product:'Новые товары',top:'Важное',sale:'Скидки'};
-  const typeOrder=['news','product','top','sale'];
-  const row=item=>'<button type="button" data-news-open="'+esc(item.id)+'" style="display:block;width:100%;text-align:left;border:1px solid #e8eaf0;border-radius:12px;background:#fff;padding:12px;margin:8px 0;color:#171923"><b>'+esc(item.title)+'</b><div style="font-size:12px;color:#626a77;margin-top:5px">'+esc(item.body)+'</div><div style="font-size:10px;color:#9298a3;margin-top:7px">'+esc(item.createdAt?new Date(item.createdAt).toLocaleString('ru-RU'):'')+'</div></button>';
-  const sections=typeOrder.map(type=>{const group=items.filter(item=>(['product','top','sale'].includes(item.type)?item.type:'news')===type);return '<section style="margin:12px 0 18px"><h4 style="font-size:14px;font-weight:800;margin:0 0 7px;padding-bottom:7px;border-bottom:1px solid #eceef2">'+typeNames[type]+'</h4>'+(group.length?group.map(row).join(''):'<div style="font-size:12px;color:#9298a3;padding:8px 2px">Пока нет уведомлений</div>')+'</section>'}).join('');
+  const categories=[
+   {type:'news',title:'Новости магазина',desc:'Объявления и новости магазина',icon:'📢',color:'#3978e8'},
+   {type:'product',title:'Новые товары',desc:'Поступления и новые товары',icon:'📦',color:'#8b5cf6'},
+   {type:'top',title:'Важное',desc:'Важные сообщения магазина',icon:'🔔',color:'#e49a24'},
+   {type:'sale',title:'Скидки',desc:'Акции и специальные предложения',icon:'🏷️',color:'#e54858'}
+  ];
   const modal=document.createElement('div');modal.className='modalback';modal.id='hjNewsCenter';
-  modal.innerHTML='<div class="modal" style="max-width:620px;margin:auto;height:auto;max-height:90vh;border-radius:18px"><div class="modalhead"><h3>🔔 Уведомления магазина</h3><button class="close" type="button">×</button></div><div id="hjNewsItems">'+sections+'</div></div>';
+  modal.innerHTML='<div class="modal" style="max-width:620px;margin:auto;height:auto;max-height:90vh;border-radius:18px;overflow:auto"><div class="modalhead"><h3>🔔 Уведомления магазина</h3><button class="close" type="button">×</button></div><div id="hjNewsItems" style="padding:8px 14px 18px"></div></div>';
+  const host=modal.querySelector('#hjNewsItems');
   const close=()=>{modal.remove();updateCustomerBadges()};
+  const row=item=>'<button type="button" data-news-open="'+esc(item.id)+'" style="display:block;width:100%;text-align:left;border:1px solid #e8eaf0;border-radius:13px;background:#fff;padding:13px;margin:9px 0;color:#171923"><b>'+esc(item.title)+'</b><div style="font-size:13px;color:#626a77;margin-top:5px;line-height:1.45">'+esc(item.body)+'</div><div style="font-size:11px;color:#9298a3;margin-top:8px">'+esc(item.createdAt?new Date(item.createdAt).toLocaleString('ru-RU'):'')+'</div></button>';
+  function showCategory(type){
+   const cat=categories.find(c=>c.type===type);if(!cat)return;
+   const group=items.filter(item=>(['product','top','sale'].includes(item.type)?item.type:'news')===type);
+   host.innerHTML='<div style="display:flex;align-items:center;gap:10px;margin:4px 0 14px"><button type="button" id="hjNewsBack" style="border:0;border-radius:10px;background:#f0f2f6;padding:9px 13px;font-size:18px">‹</button><div><b style="font-size:17px">'+cat.title+'</b><div style="font-size:12px;color:#9298a3">'+group.length+' '+(group.length===1?'уведомление':'уведомлений')+'</div></div></div>'+(group.length?group.map(row).join(''):'<div style="text-align:center;padding:35px 12px;color:#9298a3">Пока нет уведомлений в этой категории</div>');
+   host.querySelector('#hjNewsBack').onclick=showHome;
+   host.querySelectorAll('[data-news-open]').forEach(b=>b.onclick=()=>{const item=items.find(x=>String(x.id)===b.dataset.newsOpen);if(!item)return;close();if(item.type==='product'&&item.targetProductId){state.detailProductId=String(item.targetProductId);state.previousProductView='home';state.view='product';render();window.scrollTo({top:0,behavior:'instant'})}else if(item.type==='sale'){state.view='sale';render();window.scrollTo({top:0,behavior:'instant'})}else if(item.type==='top'){state.view='home';render();window.scrollTo({top:0,behavior:'instant'})}else showNewsArticle(item)});
+  }
+  function showHome(){
+   host.innerHTML='<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">'+categories.map(cat=>'<button type="button" data-news-category="'+cat.type+'" style="min-height:142px;border:1px solid #e8eaf0;border-radius:17px;background:#fff;padding:17px 12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;text-align:center;box-shadow:0 3px 12px #1720330b"><span style="width:54px;height:54px;border-radius:17px;background:'+cat.color+'18;color:'+cat.color+';display:flex;align-items:center;justify-content:center;font-size:29px">'+cat.icon+'</span><b style="font-size:14px;color:#171923">'+cat.title+'</b><span style="font-size:11px;line-height:1.3;color:#8a909b">'+cat.desc+'</span></button>').join('')+'</div>';
+   host.querySelectorAll('[data-news-category]').forEach(b=>b.onclick=()=>showCategory(b.dataset.newsCategory));
+  }
   document.body.appendChild(modal);modal.querySelector('.close').onclick=close;modal.onclick=e=>{if(e.target===modal)close()};
-  $('[data-news-open]',modal).forEach(b=>b.onclick=()=>{const item=items.find(x=>String(x.id)===b.dataset.newsOpen);if(!item)return;close();if(item.type==='product'&&item.targetProductId){state.detailProductId=String(item.targetProductId);state.previousProductView='home';state.view='product';render();window.scrollTo({top:0,behavior:'instant'})}else if(item.type==='sale'){state.view='sale';render();window.scrollTo({top:0,behavior:'instant'})}else if(item.type==='top'){state.view='home';render();window.scrollTo({top:0,behavior:'instant'})}else showNewsArticle(item)});
+  showHome();
   await updateCustomerBadges();
  }catch(e){toast('Не удалось загрузить уведомления: '+e.message)}
 }
