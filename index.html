@@ -41,7 +41,7 @@
 /* HJ Premium Market product gallery redesign */
 .product{position:relative;overflow:visible;border:0;border-radius:0;background:transparent;box-shadow:none;padding-bottom:12px}
 .card-gallery{position:relative;width:100%;height:clamp(145px,42vw,205px);overflow:visible;border-radius:13px;background:transparent;touch-action:pan-y;cursor:pointer}
-.card-gallery-image{display:block;width:100%;height:100%;object-fit:cover;border-radius:13px;background:#f2f3f6}
+.card-watch-model{width:100%;height:100%;min-height:170px;--poster-color:transparent;touch-action:pan-y}.card-gallery-image{display:block;width:100%;height:100%;object-fit:cover;border-radius:13px;background:#f2f3f6}
 .card-gallery-empty,.detail-no-photo{width:100%;height:100%;display:grid;place-items:center;color:#a0a5af;font-size:34px;background:#f2f3f6;border-radius:13px}
 .card-photo-dots,.detail-photo-dots{position:absolute;left:0;right:0;bottom:9px;display:flex;justify-content:center;align-items:center;gap:5px}
 .card-photo-dot,.detail-photo-dot{width:6px;height:6px;padding:0;border:0;border-radius:50%;background:#ffffffa8;box-shadow:0 1px 3px #0005}
@@ -251,7 +251,7 @@ function parseCharacteristics(value){const result={};String(value||'').split(Str
 function productCard(p){
  const photos=[...new Set((Array.isArray(p.photos)&&p.photos.length?p.photos:[p.image]).filter(Boolean))],first=photos[0]||'',q=cartQty(p.id);
  return `<article class="product" data-open-product="${esc(p.id)}"><div class="card-gallery" data-card-gallery="${esc(p.id)}" data-open-product="${esc(p.id)}">
- ${first?`<img class="card-gallery-image" src="${esc(first)}" alt="${esc(p.name)}" loading="lazy">`:'<div class="card-gallery-empty">✦</div>'}
+ ${p.modelUrl?`<model-viewer class="card-watch-model" src="${esc(p.modelUrl)}" alt="${esc(p.name)}" camera-controls touch-action="pan-y" interaction-prompt="none" shadow-intensity="1" exposure="1" environment-image="neutral" style="display:block;width:100%;height:100%;min-height:170px;background:#f3f5f8"></model-viewer>`:(first?`<img class="card-gallery-image" src="${esc(first)}" alt="${esc(p.name)}" loading="lazy">`:'<div class="card-gallery-empty">✦</div>')}
  ${(p.modelUrl||p.rotation360)?`<span class="product-sale-badge" style="background:#1677e8;right:9px;left:auto">360° VIEW</span>`:'' }
  ${Number(p.discountPercent)>0?`<span class="product-sale-badge">−${Number(p.discountPercent)}%</span>`:'' }
  ${photos.length>1?`<div class="card-photo-dots">${photos.map((_,i)=>`<button type="button" class="card-photo-dot ${i===0?'active':''}" data-card-dot="${i}" aria-label="Фото ${i+1}"></button>`).join('')}</div>`:''}
@@ -621,7 +621,7 @@ function setCardPhoto(gallery,index){
  const i=(index+photos.length)%photos.length;imgEl.src=photos[i];gallery.dataset.photoIndex=String(i);dots.forEach((dot,n)=>dot.classList.toggle('active',n===i));
 }
 function bindCardGalleries(){
- $$('.card-gallery',$('#root')).forEach(gallery=>{let startX=0;gallery.ontouchstart=e=>{startX=e.changedTouches[0].clientX};gallery.ontouchend=e=>{const dx=e.changedTouches[0].clientX-startX;if(Math.abs(dx)>35){gallery.dataset.swipedAt=String(Date.now());setCardPhoto(gallery,Number(gallery.dataset.photoIndex||0)+(dx<0?1:-1));e.preventDefault()}}});
+ $('.card-gallery',$('#root')).forEach(gallery=>{gallery.querySelectorAll('model-viewer').forEach(viewer=>viewer.addEventListener('click',e=>e.stopPropagation()));let startX=0;gallery.ontouchstart=e=>{startX=e.changedTouches[0].clientX};gallery.ontouchend=e=>{const dx=e.changedTouches[0].clientX-startX;if(Math.abs(dx)>35){gallery.dataset.swipedAt=String(Date.now());setCardPhoto(gallery,Number(gallery.dataset.photoIndex||0)+(dx<0?1:-1));e.preventDefault()}}});
 }
 function bindProductDetail(){
  const gallery=$('[data-detail-gallery]',$('#root'));if(!gallery)return;
