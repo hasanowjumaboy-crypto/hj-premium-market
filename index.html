@@ -110,7 +110,7 @@
 body:has(.product-detail-page){padding-bottom:158px}
 @media(min-width:600px){.card-gallery{height:210px}.detail-gallery{height:50svh}}
 
-.photo-viewer-inner{width:100%;height:100%;display:flex;flex-direction:column;color:#fff;padding:12px}.photo-viewer-head{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px}.photo-viewer-head b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.photo-viewer-head button{width:40px;height:40px;border:0;background:transparent;color:#fff;font-size:30px}.photo-viewer-stage{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}.photo-viewer-stage img{max-width:100%;max-height:100%;object-fit:contain}.photo-viewer-dots{display:flex;justify-content:center;gap:7px;padding:12px}.photo-viewer-dots span{width:6px;height:6px;border-radius:50%;background:#ffffff70}.photo-viewer-dots span.active{background:#fff;width:8px;height:8px}
+.photo-viewer-inner{width:100%;height:100%;display:flex;flex-direction:column;color:#fff;padding:12px}.photo-viewer-head{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px}.photo-viewer-head b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.photo-viewer-head button{width:40px;height:40px;border:0;background:transparent;color:#fff;font-size:30px}.photo-viewer-stage{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}.photo-viewer-stage img{max-width:100%;max-height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none}.photo-viewer-frames{touch-action:pan-y;cursor:ew-resize}.photo-viewer-help{padding:10px 12px calc(14px + env(safe-area-inset-bottom));text-align:center;color:#c8cbd2;font-size:12px}.photo-viewer-stage model-viewer{touch-action:pan-y}.photo-viewer-dots{display:flex;justify-content:center;gap:7px;padding:12px}.photo-viewer-dots span{width:6px;height:6px;border-radius:50%;background:#ffffff70}.photo-viewer-dots span.active{background:#fff;width:8px;height:8px}
 
 /* Compact customer notification photos */
 .hj-news-media{display:block;width:100%;max-width:100%;max-height:300px;margin:10px 0;overflow:hidden;border-radius:12px;background:#f1f3f6;text-align:center}
@@ -654,18 +654,25 @@ function bindProductDetail(){
  gallery.addEventListener('pointermove',e=>{if(!dragging||(!p.rotation360&&photos.length<2))return;const total=Math.trunc((e.clientX-dragX)/3);const step=total-lastStep;if(step){change(-step);lastStep=total;gallery.dataset.swipedAt=String(Date.now());e.preventDefault()}});
  const endDrag=()=>{if(!dragging)return;dragging=false;gallery.classList.remove('is-spinning')};
  gallery.addEventListener('pointerup',endDrag);gallery.addEventListener('pointercancel',endDrag);gallery.addEventListener('lostpointercapture',endDrag);
- gallery.onclick=e=>{const dot=e.target.closest('[data-detail-dot]');if(dot){idx=Number(dot.dataset.detailDot);draw();e.stopPropagation();return}if(Date.now()-Number(gallery.dataset.swipedAt||0)<500)return;if(!p.rotation360&&photos.length)openPhotoViewer(photos,idx,p.name)};
+ gallery.onclick=e=>{const dot=e.target.closest('[data-detail-dot]');if(dot){idx=Number(dot.dataset.detailDot);draw();e.stopPropagation();return}if(Date.now()-Number(gallery.dataset.swipedAt||0)<500)return;if(photos.length||p.modelUrl)openPhotoViewer(photos,idx,p.name,p.modelUrl||'')};
  draw();
 }
-function openPhotoViewer(photos,start,title){
- if(!photos.length)return;let idx=start||0;
- const viewer=document.createElement('div');viewer.className='modalback';viewer.style.zIndex='10001';viewer.style.background='rgba(0,0,0,.97)';
- viewer.innerHTML=`<div class="photo-viewer-inner"><div class="photo-viewer-head"><button id="photoClose" aria-label="Закрыть">×</button><b>${esc(title)}</b><span id="photoCount">${idx+1} / ${photos.length}</span></div><div class="photo-viewer-stage"><img id="viewerImage" src="${esc(photos[idx])}" alt="${esc(title)}"></div>${photos.length>1?`<div class="photo-viewer-dots">${photos.map((_,i)=>`<span class="${i===idx?'active':''}"></span>`).join('')}</div>`:''}</div>`;
- document.body.append(viewer);$('#photoClose',viewer).onclick=()=>viewer.remove();
- const draw=()=>{$('#viewerImage',viewer).src=photos[idx];$('#photoCount',viewer).textContent=(idx+1)+' / '+photos.length;$$('.photo-viewer-dots span',viewer).forEach((dot,n)=>dot.classList.toggle('active',n===idx))};
- let x=0;viewer.addEventListener('touchstart',e=>x=e.changedTouches[0].clientX,{passive:true});
- viewer.addEventListener('touchend',e=>{const d=e.changedTouches[0].clientX-x;if(Math.abs(d)>45&&photos.length>1){idx=(idx+(d<0?1:-1)+photos.length)%photos.length;draw()}},{passive:true});
- viewer.addEventListener('click',e=>{if(e.target===viewer)viewer.remove()});
+function openPhotoViewer(photos,start,title,modelUrl=''){
+ if(!photos.length&&!modelUrl)return;let idx=Math.max(0,Math.min(start||0,Math.max(0,photos.length-1))),dragX=0,lastFrame=0,dragging=false;
+ const viewer=document.createElement('div');viewer.className='modalback';viewer.style.zIndex='10001';viewer.style.background='rgba(0,0,0,.98)';
+ const modelMarkup=modelUrl?`<model-viewer id="fullscreenProductModel" src="${esc(modelUrl)}" alt="${esc(title)}" camera-controls auto-rotate shadow-intensity="1.25" exposure="1.15" environment-image="neutral" interaction-prompt="none" touch-action="pan-y" style="width:100%;height:100%;background:transparent"></model-viewer>`:'';
+ const photoMarkup=!modelUrl&&photos.length?`<img id="viewerImage" src="${esc(photos[idx])}" alt="${esc(title)}" draggable="false">`:'';
+ viewer.innerHTML=`<div class="photo-viewer-inner"><div class="photo-viewer-head"><button id="photoClose" aria-label="Закрыть">×</button><b>${esc(title)}</b><span id="photoCount">${modelUrl?'3D · 360°':(photos.length>1?(idx+1)+' / '+photos.length:'Фото')}</span></div><div class="photo-viewer-stage ${photos.length>1&&!modelUrl?'photo-viewer-frames':''}" id="photoViewerStage">${modelUrl?modelMarkup:photoMarkup}</div>${!modelUrl&&photos.length>1?`<div class="photo-viewer-dots">${photos.map((_,i)=>`<span class="${i===idx?'active':''}"></span>`).join('')}</div><div class="photo-viewer-help">Проводи пальцем влево или вправо, чтобы менять ракурсы</div>`:(!modelUrl?`<div class="photo-viewer-help">Для настоящего вращения на 360° добавь 3D-модель или фотографии товара со всех сторон.</div>`: `<div class="photo-viewer-help">Вращай товар пальцем. Разводи два пальца, чтобы приблизить.</div>`)}</div>`;
+ document.body.append(viewer);const close=()=>viewer.remove();$('#photoClose',viewer).onclick=close;
+ const draw=()=>{const image=$('#viewerImage',viewer);if(image)image.src=photos[idx];const count=$('#photoCount',viewer);if(count)count.textContent=(idx+1)+' / '+photos.length;$$('.photo-viewer-dots span',viewer).forEach((dot,n)=>dot.classList.toggle('active',n===idx))};
+ const stage=$('#photoViewerStage',viewer);
+ if(!modelUrl&&photos.length>1){
+  stage.addEventListener('pointerdown',e=>{dragX=e.clientX;lastFrame=0;dragging=true;try{stage.setPointerCapture(e.pointerId)}catch(_){}});
+  stage.addEventListener('pointermove',e=>{if(!dragging)return;const frame=Math.trunc((e.clientX-dragX)/18);if(frame!==lastFrame){idx=(idx-frame%photos.length+photos.length)%photos.length;lastFrame=frame;draw();e.preventDefault()}});
+  const end=()=>{dragging=false};stage.addEventListener('pointerup',end);stage.addEventListener('pointercancel',end);
+ }
+ viewer.addEventListener('click',e=>{if(e.target===viewer)close()});
+ document.addEventListener('keydown',function escViewer(e){if(e.key==='Escape'){close();document.removeEventListener('keydown',escViewer)}},{once:true});
 }
 async function openReviews(id,orderId=null){
  const p=state.products.find(x=>String(x.id)===String(id));if(!p)return;let reviews=[];
