@@ -139,6 +139,9 @@ body:has(.product-detail-page){padding-bottom:158px}
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script>
 (()=>{'use strict';
+const createSafeStorage=(nativeStorage)=>{const memory=new Map();return {getItem(key){try{const value=nativeStorage?.getItem(String(key));return value===null||value===undefined?(memory.has(String(key))?memory.get(String(key)):null):value}catch{return memory.has(String(key))?memory.get(String(key)):null}},setItem(key,value){const k=String(key),v=String(value);memory.set(k,v);try{nativeStorage?.setItem(k,v)}catch{}},removeItem(key){const k=String(key);memory.delete(k);try{nativeStorage?.removeItem(k)}catch{}},clear(){memory.clear();try{nativeStorage?.clear()}catch{}},key(index){try{return nativeStorage?.key(index)??Array.from(memory.keys())[index]??null}catch{return Array.from(memory.keys())[index]??null}},get length(){try{return nativeStorage?.length??memory.size}catch{return memory.size}}}};
+const localStorage=createSafeStorage((()=>{try{return window.localStorage}catch{return null}})());
+const sessionStorage=createSafeStorage((()=>{try{return window.sessionStorage}catch{return null}})());
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
 function hjNativeBootMarker(){try{return window.HJAdminNative?.getBootMarker?.()||''}catch{return ''}}
 const hjCurrentBootMarker=hjNativeBootMarker();
