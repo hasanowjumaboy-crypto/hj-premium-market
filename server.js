@@ -113,10 +113,10 @@ if (!db.demoCatalogSeeded) {
   if (!watch) watch = { id: nextId() };
   Object.assign(watch, {
     name: 'Obsidian Black Dial 360',
-    desc: 'Стальные часы с чёрным циферблатом, светящимися часовыми метками и чёрным вращающимся безелем. Проведи пальцем по модели, чтобы рассмотреть часы со всех сторон.',
+    desc: 'Стальные часы с чёрным циферблатом и металлическим корпусом.',
     price: 465, stock: 6, categoryId: watchesCategory?.id, image, photos: [image],
-    rotation360: true,
-    modelUrl: 'https://cdn.mint.gg/owned-artifacts/9ee044eb121e5cee7c38350294c0ff8727b41d96e0efd6894c5f38baee7ab42e',
+    rotation360: false,
+    modelUrl: '',
     published: true,
     characteristics: {'Тип механизма':'Кварцевый','Корпус':'Металлический, чёрный','Стекло':'Минеральное','Стиль':'Спортивный классический','Функции':'Вращающийся безель, дата'}
   });
