@@ -5,6 +5,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="HJ Market">
+<script>
+(()=>{const report=(kind,message)=>{const root=document.getElementById('root');if(!root)return;const text=String(message||'Unknown error').slice(0,500);root.innerHTML='<div style="padding:20px;color:#b42318;font:14px system-ui;white-space:pre-wrap">Ошибка запуска магазина ('+kind+'):\\n'+text+'</div>';};window.addEventListener('error',e=>report('JavaScript',e.message||e.error));window.addEventListener('unhandledrejection',e=>report('Promise',e.reason?.stack||e.reason?.message||e.reason));})();
+</script>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script>
   window.ensureModelViewer = window.ensureModelViewer || (() => {
