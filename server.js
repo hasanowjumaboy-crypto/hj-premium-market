@@ -614,6 +614,7 @@ function publicProduct(product) {
     stock: product.stock,
     image: product.image,
     photos: Array.isArray(product.photos) && product.photos.length ? product.photos : (product.image ? [product.image] : []),
+    modelUrl: product.modelUrl || '',
     rating,
     reviews: reviews.length,
     sizes: product.sizes || [],
@@ -657,6 +658,10 @@ function readProduct(body, oldProduct = null) {
   }
   photos = [...new Set(photos)].slice(0, 10);
   image = photos[0] || '';
+  const modelUrl = data.removeModel === true ? '' : (typeof data.modelUrl === 'string' ? data.modelUrl.trim() : (oldProduct?.modelUrl || ''));
+  if (modelUrl && !/^https:\/\/[^\s]+\.glb(?:[?#][^\s]*)?$/i.test(modelUrl) && !/^\/uploads\/[a-f0-9]+\.glb$/.test(modelUrl)) {
+    throw Object.assign(new Error('Укажите прямую ссылку на 3D-модель GLB'), { status: 400 });
+  }
 
   return {
     name,
@@ -671,7 +676,8 @@ function readProduct(body, oldProduct = null) {
     stock,
     categoryId,
     image,
-    photos
+    photos,
+    modelUrl
   };
 }
 
