@@ -97,6 +97,7 @@ body:has(.product-detail-page){padding-bottom:158px}
 .hj-news-media img{display:block;width:100%;max-width:100%;height:auto;max-height:300px;object-fit:contain;margin:0 auto;border-radius:12px}
 .hj-news-description{font-size:14px!important;line-height:1.55!important;color:#4f5867!important;overflow-wrap:anywhere}
 .hj-news-unread{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:20px;background:#e53935;color:#fff;font-size:11px;font-weight:900;line-height:20px;margin-left:8px;flex:0 0 auto}
+.product{perspective:900px}.card-gallery{transform:translateZ(0);background:linear-gradient(145deg,#fff 0%,#eef2f8 100%);box-shadow:0 9px 20px #17203318,inset 0 1px 0 #fff;border:1px solid #ffffff}.card-gallery-image{filter:drop-shadow(0 7px 9px #17203318)}
 </style>
 <style>
 .profile-app-actions{position:fixed;z-index:12;left:12px;right:12px;bottom:calc(78px + env(safe-area-inset-bottom));width:min(736px,calc(100% - 24px));margin:0 auto;padding:7px 9px;display:flex;flex-direction:column;gap:5px;background:#fff;border:1px solid #e8eaf0;border-radius:13px;box-shadow:0 4px 18px #17203318;touch-action:manipulation;overscroll-behavior:contain}
@@ -251,7 +252,8 @@ function productCard(p){
  const photos=[...new Set((Array.isArray(p.photos)&&p.photos.length?p.photos:[p.image]).filter(Boolean))],first=photos[0]||'',q=cartQty(p.id);
  return `<article class="product" data-open-product="${esc(p.id)}"><div class="card-gallery" data-card-gallery="${esc(p.id)}" data-open-product="${esc(p.id)}">
  ${first?`<img class="card-gallery-image" src="${esc(first)}" alt="${esc(p.name)}" loading="lazy">`:'<div class="card-gallery-empty">✦</div>'}
- ${Number(p.discountPercent)>0?`<span class="product-sale-badge">−${Number(p.discountPercent)}%</span>`:''}
+ ${p.modelUrl?`<span class="product-sale-badge" style="background:#1677e8;right:9px;left:auto">360° VIEW</span>`:'' }
+ ${Number(p.discountPercent)>0?`<span class="product-sale-badge">−${Number(p.discountPercent)}%</span>`:'' }
  ${photos.length>1?`<div class="card-photo-dots">${photos.map((_,i)=>`<button type="button" class="card-photo-dot ${i===0?'active':''}" data-card-dot="${i}" aria-label="Фото ${i+1}"></button>`).join('')}</div>`:''}
   <div class="product-cart-float">${q?`<div class="qty card-qty"><button type="button" data-minus="${esc(p.id)}">−</button><span>${q}</span><button type="button" data-plus="${esc(p.id)}">+</button></div>`:`<button type="button" class="addbtn product-cart-icon" data-add="${esc(p.id)}" aria-label="Добавить в корзину" title="Добавить в корзину" ${Number(p.stock)<=0?'disabled':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18l-2 10H5L3 10Z"/><path d="m8 10 4-6 4 6M8 14v3M12 14v3M16 14v3"/></svg></button>`}</div>
  </div><div class="pbody"><div class="price">${priceMarkup(p)}</div><button type="button" class="pname" data-open-product="${esc(p.id)}">${esc(p.name)}</button><button type="button" class="rating-count" data-reviews="${esc(p.id)}">${Number(p.reviews||0)} оценок</button></div>
