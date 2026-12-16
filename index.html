@@ -6,26 +6,29 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="HJ Market">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<script type="module">
-  const modelViewerSources = [
-    'https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js',
-    'https://unpkg.com/@google/model-viewer@4.0.0/dist/model-viewer.min.js',
-    'https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js'
-  ];
-  let modelViewerReady = false;
-  for (const source of modelViewerSources) {
-    try {
-      await import(source);
-      modelViewerReady = true;
-      break;
-    } catch (error) {
-      console.warn('Не удалось загрузить 3D-просмотрщик с', source, error);
-    }
-  }
-  if (!modelViewerReady) {
-    document.documentElement.dataset.modelViewerUnavailable = 'true';
-    console.error('Все источники 3D-просмотрщика недоступны');
-  }
+<script>
+  window.ensureModelViewer = window.ensureModelViewer || (() => {
+    if (window.__hjModelViewerPromise) return window.__hjModelViewerPromise;
+    window.__hjModelViewerPromise = (async () => {
+      const sources = [
+        'https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js',
+        'https://unpkg.com/@google/model-viewer@4.0.0/dist/model-viewer.min.js',
+        'https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js'
+      ];
+      for (const source of sources) {
+        try {
+          await import(source);
+          document.documentElement.dataset.modelViewerReady = 'true';
+          return true;
+        } catch (error) {
+          console.warn('3D-просмотрщик недоступен:', source, error);
+        }
+      }
+      document.documentElement.dataset.modelViewerUnavailable = 'true';
+      return false;
+    })();
+    return window.__hjModelViewerPromise;
+  });
 </script>
 <link rel="manifest" href="/pwa/manifest.webmanifest?v=20261128-7">
 <link rel="icon" href="/pwa/icon.svg?v=20261128-7" type="image/svg+xml">
@@ -647,6 +650,7 @@ function bindProductDetail(){
  const gallery=$('[data-detail-gallery]',$('#root'));if(!gallery)return;
  const p=state.products.find(x=>String(x.id)===String(state.detailProductId));if(!p)return;
  const photos=[...new Set((Array.isArray(p.photos)&&p.photos.length?p.photos:[p.image]).filter(Boolean))];let idx=0,dragX=0,lastStep=0,dragging=false,angle=0;
+ if(p.modelUrl) window.ensureModelViewer?.();
  const draw=()=>{const image=$('#detailMainPhoto',gallery);if(image){image.src=photos[idx];image.style.transform='translateZ(0)'}$('[data-detail-dot]',gallery).forEach((dot,n)=>dot.classList.toggle('active',n===idx));const count=$('[data-spin-count]',gallery);if(count)count.textContent=photos.length>1?((idx+1)+' / '+photos.length):'Фото'};
  const change=(step)=>{if(photos.length<2)return;idx=(idx+step%photos.length+photos.length)%photos.length;draw()};
  gallery.style.touchAction='pan-y';
