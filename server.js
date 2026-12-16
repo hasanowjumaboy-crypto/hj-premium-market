@@ -115,7 +115,9 @@ if (!db.demoCatalogSeeded) {
     name: 'Obsidian Chronograph 360',
     desc: 'Чёрные часы-хронограф с контрастными метками, стальным безелем и выразительным циферблатом. Проведи пальцем по изображению, чтобы вращать часы.',
     price: 465, stock: 6, categoryId: watchesCategory?.id, image, photos: [image],
-    rotation360: true, published: true,
+    rotation360: true,
+    modelUrl: 'https://www.innerscene.com/api/library/chronograph-7d3b072b/download',
+    published: true,
     characteristics: {'Тип механизма':'Кварцевый','Корпус':'Металлический, чёрный','Стекло':'Минеральное','Стиль':'Спортивный классический','Функции':'Хронограф'}
   });
   if (!db.products.some(product => product.id === watch.id)) db.products.push(watch);
