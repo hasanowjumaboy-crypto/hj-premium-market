@@ -6,7 +6,27 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="HJ Market">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js"></script>
+<script type="module">
+  const modelViewerSources = [
+    'https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js',
+    'https://unpkg.com/@google/model-viewer@4.0.0/dist/model-viewer.min.js',
+    'https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js'
+  ];
+  let modelViewerReady = false;
+  for (const source of modelViewerSources) {
+    try {
+      await import(source);
+      modelViewerReady = true;
+      break;
+    } catch (error) {
+      console.warn('Не удалось загрузить 3D-просмотрщик с', source, error);
+    }
+  }
+  if (!modelViewerReady) {
+    document.documentElement.dataset.modelViewerUnavailable = 'true';
+    console.error('Все источники 3D-просмотрщика недоступны');
+  }
+</script>
 <link rel="manifest" href="/pwa/manifest.webmanifest?v=20261128-7">
 <link rel="icon" href="/pwa/icon.svg?v=20261128-7" type="image/svg+xml">
 
@@ -600,7 +620,7 @@ function productDetailView(){
  const p=state.products.find(x=>String(x.id)===String(state.detailProductId));if(!p)return '<section class="panel"><div class="empty">Товар не найден</div></section>';
  const photos=[...new Set((Array.isArray(p.photos)&&p.photos.length?p.photos:[p.image]).filter(Boolean))],similar=state.products.filter(x=>String(x.id)!==String(p.id)&&String(x.categoryId)===String(p.categoryId)).slice(0,8);
  return `<section class="product-detail-page"><div class="detail-topline"><button type="button" class="secondary" data-detail-back>← Назад</button><span class="muted">Товар</span></div>
- <div class="detail-gallery ${p.rotation360?'detail-gallery-360':''}" data-detail-gallery>${p.modelUrl ? `<model-viewer id="productModelViewer" src="${esc(p.modelUrl)}" alt="${esc(p.name)}" camera-controls="true" disable-zoom="false" shadow-intensity="1.25" exposure="1.15" environment-image="neutral" interaction-prompt="none" touch-action="none" style="display:block;width:100%;height:100%;min-height:300px;background:transparent;touch-action:none"></model-viewer><div style="position:absolute;z-index:3;bottom:12px;left:50%;transform:translateX(-50%);padding:7px 11px;border-radius:20px;background:#151d2bcc;color:#fff;font-size:11px;white-space:nowrap;pointer-events:none">Вращай пальцем в любую сторону</div>` : (photos.length?`<img id="detailMainPhoto" class="${p.rotation360?'watch-spin-image':''}" src="${esc(photos[0])}" alt="${esc(p.name)}">`:"<div class=\\"detail-no-photo\\">Фото пока нет</div>")}${Number(p.discountPercent)>0?`<span class="product-sale-badge">−${Number(p.discountPercent)}%</span>`:""}${!p.modelUrl && p.rotation360?`<div class="detail-spin-hint"><span>↔</span> Проведи пальцем — вращай часы <small data-spin-count>0°</small></div>` : (!p.modelUrl && photos.length>1?`<div class="detail-photo-dots">${photos.map((_,i)=>`<button type="button" class="detail-photo-dot ${i===0?"active":""}" data-detail-dot="${i}" aria-label="Ракурс ${i+1}"></button>`).join("")}</div><div class="detail-spin-hint"><span>↔</span> Проведи пальцем — вращай товар <small data-spin-count>${photos.length}</small></div>`:"")}</div>
+ <div class="detail-gallery ${p.rotation360?'detail-gallery-360':''}" data-detail-gallery>${p.modelUrl ? `<model-viewer id="productModelViewer" src="${esc(p.modelUrl)}" alt="${esc(p.name)}" camera-controls shadow-intensity="1.25" exposure="1.15" environment-image="neutral" interaction-prompt="none" touch-action="none" style="display:block;width:100%;height:100%;min-height:300px;background:transparent;touch-action:none"></model-viewer><div style="position:absolute;z-index:3;bottom:12px;left:50%;transform:translateX(-50%);padding:7px 11px;border-radius:20px;background:#151d2bcc;color:#fff;font-size:11px;white-space:nowrap;pointer-events:none">Вращай пальцем в любую сторону</div>` : (photos.length?`<img id="detailMainPhoto" class="${p.rotation360?'watch-spin-image':''}" src="${esc(photos[0])}" alt="${esc(p.name)}">`:"<div class=\\"detail-no-photo\\">Фото пока нет</div>")}${Number(p.discountPercent)>0?`<span class="product-sale-badge">−${Number(p.discountPercent)}%</span>`:""}${!p.modelUrl && p.rotation360?`<div class="detail-spin-hint"><span>↔</span> Проведи пальцем — вращай часы <small data-spin-count>0°</small></div>` : (!p.modelUrl && photos.length>1?`<div class="detail-photo-dots">${photos.map((_,i)=>`<button type="button" class="detail-photo-dot ${i===0?"active":""}" data-detail-dot="${i}" aria-label="Ракурс ${i+1}"></button>`).join("")}</div><div class="detail-spin-hint"><span>↔</span> Проведи пальцем — вращай товар <small data-spin-count>${photos.length}</small></div>`:"")}</div>
  <div class="detail-content"><div class="detail-price">${priceMarkup(p,1,true)}</div>
  <button type="button" class="detail-rating-link" data-detail-reviews="${esc(p.id)}">★ ${Number(p.rating||0).toFixed(1)} · ${Number(p.reviews||0)} оценок <span>Посмотреть оценки ›</span></button>
  <h1 class="detail-name">${esc(p.name)}</h1><div class="detail-stock">${Number(p.stock)>0?'В наличии: '+p.stock+' шт.':'Нет в наличии'}</div>
