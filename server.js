@@ -100,6 +100,31 @@ if (!db.demoCatalogSeeded) {
   save();
 }
 
+
+// Keep the Midnight Black Chronograph available in the public customer catalog.
+{
+  let watch = db.products.find(product => String(product.name || '').trim().toLowerCase() === 'midnight black chronograph');
+  if (!watch) {
+    const watchesCategory = db.categories.find(category => category.name === 'Часы');
+    watch = {
+      id: nextId(),
+      name: 'Midnight Black Chronograph',
+      desc: 'Чёрный корпус, контрастные метки и спортивный хронограф. Выразительный городской стиль.',
+      price: 465,
+      stock: 6,
+      categoryId: watchesCategory?.id,
+      image: 'https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=900&q=85',
+      photos: ['https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=900&q=85'],
+      published: true
+    };
+    db.products.push(watch);
+    save();
+  } else if (watch.published === false) {
+    watch.published = true;
+    save();
+  }
+}
+
 function save() {
   const tempFile = DB_FILE + '.tmp';
   fs.writeFileSync(tempFile, JSON.stringify(db, null, 2));
