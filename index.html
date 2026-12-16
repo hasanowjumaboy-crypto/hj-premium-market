@@ -650,7 +650,7 @@ function setCardPhoto(gallery,index){
  const i=(index+photos.length)%photos.length;imgEl.src=photos[i];gallery.dataset.photoIndex=String(i);dots.forEach((dot,n)=>dot.classList.toggle('active',n===i));
 }
 function bindCardGalleries(){
- $('.card-gallery',$('#root')).forEach(gallery=>{gallery.querySelectorAll('model-viewer').forEach(viewer=>viewer.addEventListener('click',e=>e.stopPropagation()));let startX=0;gallery.ontouchstart=e=>{startX=e.changedTouches[0].clientX};gallery.ontouchend=e=>{const dx=e.changedTouches[0].clientX-startX;if(Math.abs(dx)>35){gallery.dataset.swipedAt=String(Date.now());setCardPhoto(gallery,Number(gallery.dataset.photoIndex||0)+(dx<0?1:-1));e.preventDefault()}}});
+ $$('.card-gallery',$('#root')).forEach(gallery=>{gallery.querySelectorAll('model-viewer').forEach(viewer=>viewer.addEventListener('click',e=>e.stopPropagation()));let startX=0;gallery.ontouchstart=e=>{startX=e.changedTouches[0].clientX};gallery.ontouchend=e=>{const dx=e.changedTouches[0].clientX-startX;if(Math.abs(dx)>35){gallery.dataset.swipedAt=String(Date.now());setCardPhoto(gallery,Number(gallery.dataset.photoIndex||0)+(dx<0?1:-1));e.preventDefault()}}});
 }
 function bindProductDetail(){
  const gallery=$('[data-detail-gallery]',$('#root'));if(!gallery)return;
