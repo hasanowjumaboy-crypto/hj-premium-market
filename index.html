@@ -657,7 +657,7 @@ function bindProductDetail(){
  const p=state.products.find(x=>String(x.id)===String(state.detailProductId));if(!p)return;
  const photos=[...new Set((Array.isArray(p.photos)&&p.photos.length?p.photos:[p.image]).filter(Boolean))];let idx=0,dragX=0,lastStep=0,dragging=false,angle=0;
  if(p.modelUrl) window.ensureModelViewer?.();
- const draw=()=>{const image=$('#detailMainPhoto',gallery);if(image){image.src=photos[idx];image.style.transform='translateZ(0)'}$('[data-detail-dot]',gallery).forEach((dot,n)=>dot.classList.toggle('active',n===idx));const count=$('[data-spin-count]',gallery);if(count)count.textContent=photos.length>1?((idx+1)+' / '+photos.length):'Фото'};
+ const draw=()=>{const image=$('#detailMainPhoto',gallery);if(image){image.src=photos[idx];image.style.transform='translateZ(0)'}$$('[data-detail-dot]',gallery).forEach((dot,n)=>dot.classList.toggle('active',n===idx));const count=$('[data-spin-count]',gallery);if(count)count.textContent=photos.length>1?((idx+1)+' / '+photos.length):'Фото'};
  const change=(step)=>{if(photos.length<2)return;idx=(idx+step%photos.length+photos.length)%photos.length;draw()};
  gallery.style.touchAction='pan-y';
  gallery.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;dragX=e.clientX;lastStep=0;dragging=true;gallery.classList.add('is-spinning');try{gallery.setPointerCapture(e.pointerId)}catch(_){}});
