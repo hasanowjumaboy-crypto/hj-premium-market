@@ -112,13 +112,13 @@ if (!db.demoCatalogSeeded) {
   for (const duplicate of matches.slice(1)) db.products = db.products.filter(product => product !== duplicate);
   if (!watch) watch = { id: nextId() };
   Object.assign(watch, {
-    name: 'Obsidian Chronograph 360',
-    desc: 'Чёрные часы-хронограф с контрастными метками, стальным безелем и выразительным циферблатом. Проведи пальцем по изображению, чтобы вращать часы.',
+    name: 'Obsidian Black Dial 360',
+    desc: 'Стальные часы с чёрным циферблатом, светящимися часовыми метками и чёрным вращающимся безелем. Проведи пальцем по модели, чтобы рассмотреть часы со всех сторон.',
     price: 465, stock: 6, categoryId: watchesCategory?.id, image, photos: [image],
     rotation360: true,
-    modelUrl: 'https://www.innerscene.com/api/library/chronograph-7d3b072b/download',
+    modelUrl: 'https://cdn.mint.gg/owned-artifacts/9ee044eb121e5cee7c38350294c0ff8727b41d96e0efd6894c5f38baee7ab42e',
     published: true,
-    characteristics: {'Тип механизма':'Кварцевый','Корпус':'Металлический, чёрный','Стекло':'Минеральное','Стиль':'Спортивный классический','Функции':'Хронограф'}
+    characteristics: {'Тип механизма':'Кварцевый','Корпус':'Металлический, чёрный','Стекло':'Минеральное','Стиль':'Спортивный классический','Функции':'Вращающийся безель, дата'}
   });
   if (!db.products.some(product => product.id === watch.id)) db.products.push(watch);
   save();
