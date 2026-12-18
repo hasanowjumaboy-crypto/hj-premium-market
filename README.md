@@ -51,3 +51,9 @@ The database is stored in `db.json` and product/profile images are stored in `up
 4. After deployment, open the bot in Telegram and send `/start`. The bot should reply with an **Открыть магазин** button. The chat menu button is also configured automatically.
 
 The webhook secret is derived server-side from `SESSION_SECRET`; no additional webhook secret variable is needed. The bot token is never written to logs or source files.
+
+## VPS / Docker deployment
+
+See [`VPS_MIGRATION.md`](./VPS_MIGRATION.md) for a Docker Compose deployment guide. Before deploying, set `APP_PUBLIC_URL` to the final public HTTPS URL. This is required so Telegram Mini App buttons, the webhook, web-push metadata and APK links point to the new host instead of the old Railway address.
+
+The application and Docker tooling have no licence fee, but a VPS is normally paid hosting. No free provider can be assumed to offer permanent 24/7 operation. Keep the Railway service and its persistent volume until the VPS copy is tested and a verified backup exists.
