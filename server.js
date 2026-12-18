@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
+const APP_PUBLIC_URL = String(process.env.APP_PUBLIC_URL || 'https://hj-premium-market-production.up.railway.app').replace(/\\/+$/, '');
 const APP_BUILD_VERSION = process.env.RAILWAY_GIT_COMMIT_SHA || process.env.RAILWAY_DEPLOYMENT_ID || '1.0.0';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 const BOT_API_SECRET = process.env.BOT_API_SECRET || '';
@@ -230,7 +231,7 @@ function errorResponse(res, message, status = 400) {
 
 const WEB_PUSH_PUBLIC_KEY = process.env.WEB_PUSH_PUBLIC_KEY || '';
 const WEB_PUSH_PRIVATE_KEY = process.env.WEB_PUSH_PRIVATE_KEY || '';
-const WEB_PUSH_SUBJECT = process.env.WEB_PUSH_SUBJECT || 'https://hj-premium-market-production.up.railway.app';
+const WEB_PUSH_SUBJECT = process.env.WEB_PUSH_SUBJECT || APP_PUBLIC_URL;
 if (WEB_PUSH_PUBLIC_KEY && WEB_PUSH_PRIVATE_KEY) webpush.setVapidDetails(WEB_PUSH_SUBJECT, WEB_PUSH_PUBLIC_KEY, WEB_PUSH_PRIVATE_KEY);
 
 let firebaseMessaging = null;
@@ -719,7 +720,7 @@ app.use((req, res, next) => {
 
 app.use(express.json({ limit: '45mb' }));
 
-const TELEGRAM_WEB_APP_URL = 'https://hj-premium-market-production.up.railway.app';
+const TELEGRAM_WEB_APP_URL = APP_PUBLIC_URL;
 const TELEGRAM_WEBHOOK_URL = TELEGRAM_WEB_APP_URL + '/telegram/webhook';
 // Отдельный секрет webhook производим из серверного секрета, токен бота не раскрывается.
 const TELEGRAM_WEBHOOK_SECRET = crypto
@@ -2223,7 +2224,7 @@ function getAndroidReleaseVersion() {
 app.get('/api/version', (req, res) => {
   res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
   const android = getAndroidReleaseVersion();
-  res.json({ version: APP_BUILD_VERSION, app: 'HJ PREMIUM MARKET', androidVersionCode: android.code, androidVersionName: android.name, apkUrl: 'https://hj-premium-market-production.up.railway.app/downloads/HJ-PREMIUM-MARKET.apk' });
+  res.json({ version: APP_BUILD_VERSION, app: 'HJ PREMIUM MARKET', androidVersionCode: android.code, androidVersionName: android.name, apkUrl: APP_PUBLIC_URL + '/downloads/HJ-PREMIUM-MARKET.apk' });
 });
 app.use('/uploads', express.static(UPLOADS, { maxAge: '30d', immutable: true, index: false }));
 app.get('/downloads/HJ-PREMIUM-MARKET.apk', (req, res) => {
