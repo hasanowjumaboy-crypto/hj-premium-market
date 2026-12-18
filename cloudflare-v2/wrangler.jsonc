@@ -13,8 +13,7 @@
     {
       "binding": "DB",
       "database_name": "hj-premium-market-v2",
-      "database_id": "REPLACE_WITH_NEW_D1_DATABASE_ID",
-      "migrations_dir": "migrations"
+      "database_id": "0f7d7546-0cb5-46f0-a379-091363a72925"
     }
   ],
   "vars": {
