@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
-const APP_PUBLIC_URL = String(process.env.APP_PUBLIC_URL || 'https://hj-premium-market-production.up.railway.app').replace(/\\/+$/, '');
+const APP_PUBLIC_URL = String(process.env.APP_PUBLIC_URL || 'https://hj-premium-market-production.up.railway.app').replace(/\/+$/, '');
 const APP_BUILD_VERSION = process.env.RAILWAY_GIT_COMMIT_SHA || process.env.RAILWAY_DEPLOYMENT_ID || '1.0.0';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 const BOT_API_SECRET = process.env.BOT_API_SECRET || '';
