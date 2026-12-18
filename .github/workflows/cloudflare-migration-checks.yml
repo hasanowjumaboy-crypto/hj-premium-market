@@ -1,0 +1,20 @@
+name: Cloudflare migration checks
+on:
+  push:
+    branches: [deploy/cloudflare-free]
+  pull_request:
+    branches: [main]
+jobs:
+  node-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate server syntax
+        run: node --check server.js
+      - name: Validate admin panel JavaScript syntax
+        run: node --input-type=commonjs -e "const fs=require('fs'); const vm=require('vm'); const html=fs.readFileSync('admin-app/index.html','utf8'); const scripts=[...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)].map(x=>x[1]).filter(x=>x.trim()); if(!scripts.length) throw Error('No inline scripts found'); scripts.forEach((code,i)=>new vm.Script(code,{filename:'admin-inline-'+i+'.js'})); console.log('Validated '+scripts.length+' inline script(s)')"
+      - name: Validate package metadata
+        run: node -e "const p=require('./package.json'); if(!p.scripts.start || !p.dependencies.express) process.exit(1)"
