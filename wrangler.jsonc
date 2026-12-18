@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "hj-premium-market-preview",
+  "main": "cloudflare/worker.js",
+  "compatibility_date": "2026-12-18",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "hj-premium-market-db",
+      "database_id": "8de7ece8-6245-4339-813c-e2167ad2f797"
+    }
+  ]
+}
