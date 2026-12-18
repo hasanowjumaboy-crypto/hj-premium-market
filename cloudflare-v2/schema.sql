@@ -177,3 +177,32 @@ INSERT OR IGNORE INTO settings(key, value_json) VALUES
  ('store_name', '"HJ PREMIUM MARKET"'),
  ('currency', '"сомони"'),
  ('maintenance_mode', 'false');
+
+CREATE TABLE IF NOT EXISTS passkeys (
+  id TEXT PRIMARY KEY, uid TEXT NOT NULL, credential_id TEXT NOT NULL UNIQUE,
+  public_key BLOB NOT NULL, counter INTEGER NOT NULL DEFAULT 0,
+  transports_json TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY(uid) REFERENCES customers(uid) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS fcm_tokens (
+  id TEXT PRIMARY KEY, uid TEXT NOT NULL, token TEXT NOT NULL UNIQUE,
+  platform TEXT NOT NULL DEFAULT 'web', created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY(uid) REFERENCES customers(uid) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS telegram_updates (
+  update_id INTEGER PRIMARY KEY, processed_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS chat_typing (
+  uid TEXT PRIMARY KEY, customer_at INTEGER, admin_at INTEGER,
+  FOREIGN KEY(uid) REFERENCES customers(uid) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS bot_sessions (
+  id TEXT PRIMARY KEY, telegram_id TEXT NOT NULL, state_json TEXT NOT NULL DEFAULT '{}',
+  expires_at TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE IF NOT EXISTS referral_events (
+  id TEXT PRIMARY KEY, code TEXT NOT NULL, referred_uid TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY(code) REFERENCES referrals(code),
+  FOREIGN KEY(referred_uid) REFERENCES customers(uid)
+);
