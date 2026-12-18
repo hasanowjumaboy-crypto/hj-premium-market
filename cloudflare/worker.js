@@ -4,8 +4,20 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
-      const row = await env.DB.prepare("SELECT value FROM app_state WHERE key = 'store'").first().catch(() => null);
-      return json({ ok: true, service: "HJ PREMIUM MARKET", platform: "Cloudflare Workers", database: Boolean(row), mode: "migration-preview" });
+      try {
+        await env.DB.prepare("SELECT 1 AS connected").first();
+        const row = await env.DB.prepare("SELECT value FROM app_state WHERE key = 'store'").first();
+        return json({
+          ok: true,
+          service: "HJ PREMIUM MARKET",
+          platform: "Cloudflare Workers",
+          database: true,
+          dataImported: Boolean(row),
+          mode: "migration-preview"
+        });
+      } catch {
+        return json({ ok: false, service: "HJ PREMIUM MARKET", platform: "Cloudflare Workers", database: false, mode: "migration-preview" }, 503);
+      }
     }
     if (request.method === "GET" && url.pathname === "/api/config") {
       return json({ currency: "TJS", statuses: ["Новый", "Подтверждён", "Собирается", "Собран", "Отправлен", "В пути", "Доставлен", "Отменён"], telegram: false, migration: "pending" });
