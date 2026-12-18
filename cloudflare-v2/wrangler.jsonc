@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "hj-premium-market-v2",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-19",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "hj-premium-market-v2",
+      "database_id": "0f7d7546-0cb5-46f0-a379-091363a72925"
+    }
+  ],
+  "vars": {
+    "STORE_CURRENCY": "сомони",
+    "PUBLIC_STORE_NAME": "HJ PREMIUM MARKET"
+  }
+}
