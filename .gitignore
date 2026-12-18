@@ -1,0 +1,14 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+
+# Runtime data and uploads
+data/
+uploads/
+
+# Dependencies and logs
+node_modules/
+*.log
+npm-debug.log*
+.DS_Store
