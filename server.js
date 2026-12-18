@@ -3,6 +3,7 @@ import webpush from 'web-push';
 import firebaseAdmin from 'firebase-admin';
 import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from '@simplewebauthn/server';
 import crypto from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -464,6 +465,53 @@ function requireAdmin(req, res, next) {
   }
   next();
 }
+
+function tarEntry(name, data) {
+  const header = Buffer.alloc(512);
+  const put = (offset, length, value) => header.write(String(value), offset, length, 'utf8');
+  const oct = (offset, length, value) => put(offset, length, Number(value).toString(8).padStart(length - 1, '0') + '\\0');
+  put(0, 100, name.slice(0, 100));
+  oct(100, 8, 0o600); oct(108, 8, 0); oct(116, 8, 0);
+  oct(124, 12, data.length); oct(136, 12, Math.floor(Date.now() / 1000));
+  header.fill(0x20, 148, 156); put(156, 1, '0'); put(257, 6, 'ustar'); put(263, 2, '00');
+  let sum = 0; for (const byte of header) sum += byte;
+  put(148, 8, sum.toString(8).padStart(6, '0') + '\\0 ');
+  const padding = Buffer.alloc((512 - data.length % 512) % 512);
+  return Buffer.concat([header, data, padding]);
+}
+function collectBackupFiles(dir, prefix = 'uploads') {
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    const name = prefix + '/' + entry.name;
+    if (entry.isSymbolicLink()) continue;
+    if (entry.isDirectory()) out.push(...collectBackupFiles(full, name));
+    else if (entry.isFile()) out.push({ name, data: fs.readFileSync(full) });
+  }
+  return out;
+}
+app.get('/api/admin/backup/export', requireAdmin, (req, res) => {
+  try {
+    if (!fs.existsSync(DB_FILE)) return errorResponse(res, 'Файл базы данных не найден', 404);
+    const files = [{ name: 'db.json', data: fs.readFileSync(DB_FILE) }];
+    if (fs.existsSync(UPLOADS)) files.push(...collectBackupFiles(UPLOADS));
+    const total = files.reduce((sum, file) => sum + file.data.length, 0);
+    if (total > 100 * 1024 * 1024) return errorResponse(res, 'Архив больше 100 МБ. Нужен экспорт частями.', 413);
+    const tar = Buffer.concat([...files.map(file => tarEntry(file.name, file.data)), Buffer.alloc(1024)]);
+    const archive = gzipSync(tar, { level: 6 });
+    res.set({
+      'Content-Type': 'application/gzip',
+      'Content-Disposition': 'attachment; filename="hj-premium-market-backup.tar.gz"',
+      'Content-Length': String(archive.length),
+      'Cache-Control': 'no-store',
+      'X-Backup-Files': String(files.length)
+    });
+    return res.send(archive);
+  } catch (error) {
+    console.error('Backup export failed:', error.message);
+    return errorResponse(res, 'Не удалось подготовить резервную копию', 500);
+  }
+});
 
 function telegramUser(initData) {
   if (!BOT_TOKEN || !initData) return null;
