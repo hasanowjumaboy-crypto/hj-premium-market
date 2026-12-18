@@ -490,28 +490,7 @@ function collectBackupFiles(dir, prefix = 'uploads') {
   }
   return out;
 }
-app.get('/api/admin/backup/export', requireAdmin, (req, res) => {
-  try {
-    if (!fs.existsSync(DB_FILE)) return errorResponse(res, 'Файл базы данных не найден', 404);
-    const files = [{ name: 'db.json', data: fs.readFileSync(DB_FILE) }];
-    if (fs.existsSync(UPLOADS)) files.push(...collectBackupFiles(UPLOADS));
-    const total = files.reduce((sum, file) => sum + file.data.length, 0);
-    if (total > 100 * 1024 * 1024) return errorResponse(res, 'Архив больше 100 МБ. Нужен экспорт частями.', 413);
-    const tar = Buffer.concat([...files.map(file => tarEntry(file.name, file.data)), Buffer.alloc(1024)]);
-    const archive = gzipSync(tar, { level: 6 });
-    res.set({
-      'Content-Type': 'application/gzip',
-      'Content-Disposition': 'attachment; filename="hj-premium-market-backup.tar.gz"',
-      'Content-Length': String(archive.length),
-      'Cache-Control': 'no-store',
-      'X-Backup-Files': String(files.length)
-    });
-    return res.send(archive);
-  } catch (error) {
-    console.error('Backup export failed:', error.message);
-    return errorResponse(res, 'Не удалось подготовить резервную копию', 500);
-  }
-});
+
 
 function telegramUser(initData) {
   if (!BOT_TOKEN || !initData) return null;
@@ -766,6 +745,29 @@ app.use((req, res, next) => {
 });
 
 app.use(express.json({ limit: '45mb' }));
+
+app.get('/api/admin/backup/export', requireAdmin, (req, res) => {
+  try {
+    if (!fs.existsSync(DB_FILE)) return errorResponse(res, 'Файл базы данных не найден', 404);
+    const files = [{ name: 'db.json', data: fs.readFileSync(DB_FILE) }];
+    if (fs.existsSync(UPLOADS)) files.push(...collectBackupFiles(UPLOADS));
+    const total = files.reduce((sum, file) => sum + file.data.length, 0);
+    if (total > 100 * 1024 * 1024) return errorResponse(res, 'Архив больше 100 МБ. Нужен экспорт частями.', 413);
+    const tar = Buffer.concat([...files.map(file => tarEntry(file.name, file.data)), Buffer.alloc(1024)]);
+    const archive = gzipSync(tar, { level: 6 });
+    res.set({
+      'Content-Type': 'application/gzip',
+      'Content-Disposition': 'attachment; filename="hj-premium-market-backup.tar.gz"',
+      'Content-Length': String(archive.length),
+      'Cache-Control': 'no-store',
+      'X-Backup-Files': String(files.length)
+    });
+    return res.send(archive);
+  } catch (error) {
+    console.error('Backup export failed:', error.message);
+    return errorResponse(res, 'Не удалось подготовить резервную копию', 500);
+  }
+});
 
 const TELEGRAM_WEB_APP_URL = 'https://hj-premium-market-production.up.railway.app';
 const TELEGRAM_WEBHOOK_URL = TELEGRAM_WEB_APP_URL + '/telegram/webhook';
